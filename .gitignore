@@ -14,9 +14,11 @@ flash_attention/.agents/
 **/video_script_*
 **/youtube_script_*
 **/zhihu_post_*
+mla/matrix_vs_tensor_mla.md
 **/einstein_notation_cheatsheet_print.html
 **/cover_*.jpg
 **/cover_*.png
+**/*_thumbnail.*
 **/einstein_notation_table.png
 **/*.srt
 
