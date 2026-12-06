@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mamba-2 (SSD) · Matrix Calculus vs. Einstein Notation Tensor Calculus</title>
+<script>
+  /* KaTeX options shared by the page and the interactive widgets.
+     \iF = free index (blue), \iS = summed index (orange), \iP = causal decay factor or index (red). */
+  window.KOPTS = {
+    delimiters: [{left:'\\[', right:'\\]', display:true}, {left:'\\(', right:'\\)', display:false}],
+    throwOnError: false,
+    macros: {
+      "\\iF": "{\\color{##0969da}{#1}}",
+      "\\iS": "{\\color{##bc4c00}{#1}}",
+      "\\iP": "{\\color{##cf222e}{#1}}"
+    }
+  };
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, window.KOPTS);"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text:#1f2328; --muted:#656d76; --faint:#8c959f;
+    --line:#d8dee4; --line-soft:#eaeef2; --panel:#f6f8fa; --accent:#0969da;
+    --ok:#1a7f37; --ok-bg:#dafbe1; --hot:#cf222e; --hot-bg:#ffebe9; --sum:#bc4c00;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#fff;color:var(--text);line-height:1.55;font-size:15px}
+  .wrap{max-width:1320px;margin:0 auto;padding:40px 32px 64px}
+
+  /* Top topic navigation */
+  .topnav{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .topnav a{font-size:13px;font-weight:500;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 12px;transition:all .15s}
+  .topnav a:hover{border-color:var(--accent);color:var(--accent)}
+  .topnav a.active{background:var(--panel);color:var(--text);border-color:var(--text);font-weight:600}
+
+  /* Header */
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+  header h1{font-size:25px;font-weight:700;letter-spacing:-.015em}
+  header p{color:var(--muted);margin-top:6px;font-size:14px;max-width:880px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .controls button{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+  .controls button:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* Sticky column titles */
+  .colhead{position:sticky;top:0;z-index:5;background:#fff;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:28px}
+  .colhead div{padding:14px 20px;font-weight:600;font-size:14px;letter-spacing:.01em}
+  .colhead div > span{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .colhead div:first-child{border-right:1px solid var(--line)}
+
+  /* Step section */
+  section.step{margin-bottom:36px}
+  .step-title{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .step-num{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 8px;white-space:nowrap}
+  .step-title h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .cell{padding:16px 20px;min-width:0}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell p{margin:6px 0}
+  .cell ul{margin:4px 0 4px 18px}
+  .cell li{margin:3px 0}
+  .ops{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .ops b{font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin-right:6px}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:.6em 0}
+  .note{color:var(--muted);font-size:13px}
+  .bad{color:var(--hot)}
+  .good{color:var(--ok)}
+  code{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:var(--panel);border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+  th .katex,.crow .rl .katex{text-transform:none}
+
+  .rule{margin-top:12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px 16px;background:#fff;font-size:14.5px}
+  .rule b{font-weight:600}
+  .teaser{margin-top:20px;border:1px solid var(--line);border-left:3px solid var(--sum);border-radius:6px;padding:13px 18px;background:var(--panel);font-size:14px}
+  .teaser a{color:var(--accent);font-weight:600;text-decoration:none}
+  .teaser a:hover{text-decoration:underline}
+
+  /* Expandable panels */
+  details{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  details > summary{list-style:none;cursor:pointer;padding:10px 16px;font-size:13.5px;font-weight:500;color:var(--accent);user-select:none}
+  details > summary::-webkit-details-marker{display:none}
+  details > summary::before{content:'▸';display:inline-block;width:16px;transition:transform .15s}
+  details[open] > summary::before{transform:rotate(90deg)}
+  details[open] > summary{border-bottom:1px solid var(--line)}
+  .dbody{padding:12px 20px 14px;font-size:14px}
+  .dbody p{margin:6px 0}
+  .dbody ul{margin:4px 0 4px 18px}
+  .dbody li{margin:4px 0}
+
+  .sub{display:grid;grid-template-columns:1fr 1fr}
+  .sub .label{grid-column:1 / -1;background:var(--panel);padding:7px 20px;font-size:12.5px;font-weight:600;color:var(--muted);border-top:1px solid var(--line-soft)}
+  .sub .label:first-child{border-top:none}
+  .sub .c{padding:10px 20px 12px;min-width:0;font-size:14px}
+  .sub .c + .c{border-left:1px solid var(--line-soft)}
+  .sub .full{grid-column:1 / -1;padding:10px 20px 14px;min-width:0;font-size:14px}
+
+  /* Tables */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid var(--line-soft);padding:10px 14px;text-align:left;vertical-align:middle}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:var(--panel);border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:none}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:hidden;overflow-x:auto}
+  tr.total td{background:var(--ok-bg);font-weight:600}
+  .memblock{margin-top:20px}
+  .memblock h3{font-size:15px;font-weight:600;margin-bottom:8px}
+
+  /* ---------- Interactive widgets ---------- */
+  .widget{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .tabs button{font:inherit;font-size:13.5px;font-weight:500;color:var(--muted);background:transparent;border:none;border-right:1px solid var(--line);padding:11px 18px;cursor:pointer}
+  .tabs button.active{background:#fff;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+  .tabs button:hover{color:var(--accent)}
+  .wtop{padding:18px 24px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .winfo{padding:18px 24px}
+  .wslider{padding:16px 24px 18px;border-top:1px solid var(--line);background:var(--panel)}
+  .wslider h4{font-size:13.5px;font-weight:600;margin-bottom:8px;color:var(--text)}
+  .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);min-height:30px}
+  .ctl .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .pill.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .pill.bad{background:var(--hot-bg);border-color:var(--hot);color:var(--hot)}
+
+  /* Index chain */
+  .chain{display:flex;align-items:center;flex-wrap:nowrap;padding:34px 4px 26px;min-height:118px}
+  .chip{position:relative;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:#fff;font-size:16px;white-space:nowrap}
+  .chip.rot{border:2px solid var(--hot);background:var(--hot-bg)}
+  .chip.cache{border:2px solid var(--ok);background:var(--ok-bg)}
+  .chip .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-21px;font-size:11px;font-weight:600;color:var(--ok);white-space:nowrap}
+  .link{width:42px;height:2px;background:#c9d1d9;position:relative;flex:none}
+  .link.wide{width:84px}
+  .link > span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:14px}
+  .grp{position:relative;display:flex;align-items:center;border:2px dashed var(--line);border-radius:9px;padding:7px}
+  .grp .glabel{position:absolute;top:-25px;left:6px;font-size:12px;font-weight:600;white-space:nowrap}
+  .grp.mergeable{border-color:var(--ok);background:rgba(26,127,55,.04)}
+  .grp.mergeable .glabel{color:var(--ok)}
+  .grp.blocked{border-color:var(--hot);background:rgba(207,34,46,.04)}
+  .grp.blocked .glabel{color:var(--hot)}
+  .crow{display:flex;align-items:center;gap:18px}
+  .crow .rl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;width:128px;flex:none}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .legend > span{display:inline-flex;align-items:center;gap:6px}
+  .legend b{font-family:'JetBrains Mono',monospace;font-size:13px}
+  .legend i{display:inline-block;width:16px;height:12px;border-radius:3px}
+
+  .info h3{font-size:15px;font-weight:600;margin-bottom:6px}
+  .info p{margin:8px 0;font-size:14px}
+  .info ul{margin:6px 0 6px 18px;font-size:14px}
+  .info li{margin:4px 0}
+  .eqbox{background:var(--panel);border:1px solid var(--line-soft);border-radius:6px;padding:4px 14px;margin:10px 0;overflow-x:auto}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .stat{border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-width:210px;flex:1 1 210px;max-width:390px;background:#fff}
+  .stat > span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+  .stat b{display:block;font-size:19px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px}
+  .stat em{display:block;font-style:normal;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .stat.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .stat.bad b{color:var(--hot)}
+  .stat.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .stat.ok b{color:var(--ok)}
+
+  /* Sliders & bars */
+  .brow{display:grid;grid-template-columns:255px 1fr 168px;gap:16px;align-items:center;margin:11px 0}
+  .brow .bl{font-size:14px;font-weight:600}
+  .brow .bl em{display:block;font-style:normal;font-weight:400;font-size:12.5px;color:var(--muted)}
+  .bar{height:24px;background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+  .bar i{display:block;height:100%;min-width:4px;transition:width .25s,background .2s}
+  .bar i.hot{background:#ff8182}
+  .bar i.acc{background:var(--accent)}
+  .bar i.ok{background:#2da44e}
+  .bv{font-family:'JetBrains Mono',monospace;font-size:13.5px;text-align:right;font-weight:500}
+  input[type=range]{accent-color:var(--accent);width:230px}
+  .ctl b{color:var(--text);font-family:'JetBrains Mono',monospace;min-width:52px}
+
+  footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  footer a{color:var(--accent)}
+
+  @media (max-width:900px){
+    .wrap{padding:24px 16px 48px}
+    .pair,.sub,.colhead{grid-template-columns:1fr}
+    .cell + .cell,.sub .c + .c{border-left:none;border-top:1px solid var(--line-soft)}
+    .colhead{position:static}
+    .brow{grid-template-columns:1fr;gap:6px}
+    .bv{text-align:left}
+    .crow{flex-direction:column;align-items:flex-start;gap:4px}
+    .crow .rl{width:auto}
+    input[type=range]{width:180px}
+  }
+  @media (max-width:600px){
+    .tabs button{flex:1 1 100%;text-align:left;border-right:none;border-bottom:1px solid var(--line)}
+    .tabs button:last-child{border-bottom:none}
+    .wtop,.winfo,.wslider{padding:14px 14px}
+    .cell{padding:14px 14px}
+    .rule,.teaser{padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="topnav">
+  <a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a>
+  <a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a>
+  <a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a>
+  <a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a>
+  <a href="matrix_vs_tensor_mamba2.html" class="active">04 · Mamba-2 (SSD)</a>
+</nav>
+
+<header>
+  <div>
+    <h1>Mamba-2 (State Space Duality), Derived Two Ways</h1>
+    <p>Four showdowns between matrix calculus (left) and Einstein notation (right). Move one pair of parentheses and split one sequence index \(i \to (c, t)\): State Space Duality, Tensor-Core chunking, constant \(O(1)\) decode state, and the reverse backward pass all come from a single four-tensor product.</p>
+  </div>
+  <div class="controls">
+    <button onclick="setAll(true)">Expand all</button>
+    <button onclick="setAll(false)">Collapse all</button>
+  </div>
+</header>
+
+<div class="colhead">
+  <div>Matrix Calculus<span>Control-theory recurrences, 1-semiseparable masks, block-diagonal partitions, transposes</span></div>
+  <div>Einstein Notation Tensor Calculus<span>One letter per axis, index splitting \(i \to (c, t)\), left-hand-side rule</span></div>
+</div>
+
+<!-- ============================================================ STEP 0 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Step 0</span><h2>Unified Notation &amp; Control-Theory ↔ Attention Dictionary</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <ul>
+        <li>Mamba-2 uses control-theory symbols: output projection \(C \in \mathbb{R}^{L\times N}\), input projection \(B \in \mathbb{R}^{L\times N}\), input \(X \in \mathbb{R}^{L\times P}\), hidden state \(H_i \in \mathbb{R}^{N\times P}\), scalar decay \(a_i \in (0, 1]\).</li>
+        <li>Attention writes \(Q, K \in \mathbb{R}^{L\times D_k}\), \(V \in \mathbb{R}^{L\times D_v}\), causal mask \(M \in \mathbb{R}^{L\times L}\), state \(S_i \in \mathbb{R}^{D_k\times D_v}\), scalar decay gate \(\alpha_i \in (0, 1]\).</li>
+        <li>Chunkwise derivations partition matrices into \(N_c\) blocks of \(Q\) rows using superscripts \([c]\), diagonal wrappers \(\mathrm{diag}(\cdot)\), and state-passing diagrams.</li>
+      </ul>
+    </div>
+    <div class="cell">
+      <ul>
+        <li>\(i, j \in [1, L]\): query and key/value token positions (\(j \le i\) causal).</li>
+        <li><strong>Index split:</strong> \(i \to (c, t)\) and \(j \to (c', s)\), with chunk \(c, c' \in [1, N_c]\) (\(N_c = L/Q\), e.g. \(Q = 64\)) and in-chunk offset \(t, s \in [1, Q]\).</li>
+        <li>\(k \in [1, D_k]\) (state/key dim, \(128\)) · \(d \in [1, D_v]\) (value dim, \(128\)). Batch \(b\) and head \(h\) (\(H = 32\)) are spectators until Showdown 3.</li>
+        <li><strong>Generalized Einstein rule:</strong> any index on the left-hand side is <em>free</em> (never summed, even if repeated on the right); any index appearing only on the right is <em>summed</em> (maps 1-to-1 to <code>torch.einsum</code>).</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note" style="margin-top:8px">One dictionary links both worlds: \((C_{ik},\, B_{jk},\, X_{jd},\, H_{kd},\, a_i) \equiv (Q_{ik},\, K_{jk},\, V_{jd},\, S_{kd},\, \alpha_i)\). Continuous discretization step \(\Delta_j\) is folded into \(V_{jd} \leftarrow \Delta_j X_{jd}\). Colors below: \(\iF{i}\) free index, \(\iS{k}\) summed index, \(\iP{M_{ij}}\) or \(\iP{\alpha_i}\) causal decay factor.</p>
+</section>
+
+<!-- ============================================================ SHOWDOWN 1 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 1</span><h2>State Space Duality: Recurrence and Attention Are Two Bracketings</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>The Mamba-2 paper introduces two separate worlds—a sequential State Space Model and a masked attention matrix—and proves their equivalence via <em>1-semiseparable matrices</em> \(M\):</p>
+      \[ H_i = a_i H_{i-1} + B_i^\top X_i, \qquad Y_i = C_i H_i \]
+      \[ Y = \big(M \odot (C B^\top)\big)\,X, \qquad M_{ij} = \begin{cases}\prod_{m=j+1}^{i} a_m & j \le i \\ 0 & j \gt i\end{cases} \]
+      <p>The recurrence looks like a control loop; the attention formula looks like a Hadamard-masked matrix product.</p>
+      <div class="ops"><b>Operations</b>recurrent loop, Hadamard mask \(\odot\), transpose, semiseparable matrix theory</div>
+    </div>
+    <div class="cell">
+      <p>Write the unrolled output once as a single four-tensor contraction:</p>
+      \[ O_{\iF{i}\iF{d}} = Q_{\iF{i}\iS{k}}\;\iP{M_{\iF{i}\iS{j}}}\;K_{\iS{j}\iS{k}}\;V_{\iS{j}\iF{d}} \]
+      <p><strong>Bracket 1 — contract \(k\) first (quadratic attention, \(O(L^2 D)\)):</strong></p>
+      \[ O_{id} = \underbrace{\big(\iP{M_{ij}}\,Q_{i\iS{k}}\,K_{j\iS{k}}\big)}_{A_{ij}}\,V_{jd} \]
+      <p><strong>Bracket 2 — contract \(j\) first (linear SSM recurrence, \(O(L D^2)\)):</strong></p>
+      \[ O_{id} = Q_{ik}\,\underbrace{\big(\iP{M_{i\iS{j}}}\,K_{\iS{j}k}\,V_{\iS{j}d}\big)}_{S_{ikd}} \]
+      <div class="ops"><b>Operations</b>scalar associativity (moving one pair of parentheses)</div>
+    </div>
+  </div>
+  <div class="rule">
+    <b>Two operations, zero mystery.</b>
+    Without causal decay, \(S_{kd} = K_{jk}V_{jd}\) has no \(i\), so one global state serves every token.
+    With causal scalar decay, \(\iP{M_{ij}}\) carries both \(i\) and \(j\), so the inner bracket \(S_{ikd}\) depends on \(i\)—yet because \(M_{ij} = \alpha_i M_{(i-1)j}\) for \(j \lt i\) and \(M_{ii} = 1\), it folds into the cheap update \(S_{ikd} = \alpha_i S_{(i-1)kd} + K_{ik}V_{id}\).
+  </div>
+  <details>
+    <summary>Step-by-step unrolling (\(L = 4\)) and inductive check</summary>
+    <div class="sub">
+      <div class="label">1.1 · Unroll \(S_0 = 0\) explicitly for \(i = 1, 2, 3, 4\)</div>
+      <div class="c">
+        \[ \begin{aligned}
+        S_{1,kd} &= \alpha_1 \cdot 0 + K_{1k}V_{1d} = 1\cdot K_{1k}V_{1d} \\
+        S_{2,kd} &= \alpha_2 K_{1k}V_{1d} + 1\cdot K_{2k}V_{2d} \\
+        S_{3,kd} &= (\alpha_3\alpha_2) K_{1k}V_{1d} + \alpha_3 K_{2k}V_{2d} + 1\cdot K_{3k}V_{3d} \\
+        S_{4,kd} &= (\alpha_4\alpha_3\alpha_2) K_{1k}V_{1d} + (\alpha_4\alpha_3) K_{2k}V_{2d} + \alpha_4 K_{3k}V_{3d} + 1\cdot K_{4k}V_{4d}
+        \end{aligned} \]
+        <span class="note">Notice \(\alpha_1\) vanishes because \(S_0 = 0\). Token \(j\) enters with weight \(1\) at step \(j\), then picks up \(\alpha_m\) at every later step \(m = j+1 \dots i\).</span>
+      </div>
+      <div class="c">
+        Collect those coefficients into the lower-triangular matrix \(M_{ij}\):
+        \[ M = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \alpha_2 & 1 & 0 & 0 \\ \alpha_3\alpha_2 & \alpha_3 & 1 & 0 \\ \alpha_4\alpha_3\alpha_2 & \alpha_4\alpha_3 & \alpha_4 & 1 \end{pmatrix} \]
+        <span class="note">Setting \(M_{ij} = 0\) for \(j \gt i\) lets the sum run over all \(j \in [1, L]\).</span>
+      </div>
+      <div class="label">1.2 · Inductive verification (general \(i\))</div>
+      <div class="full">
+        Split the sum at \(j = i\) vs. \(j \le i - 1\) and pull \(\alpha_i\) out of the running product:
+        \[ S_{ikd} = \sum_{j=1}^{i-1}\Big(\prod_{m=j+1}^{i}\alpha_m\Big) K_{jk}V_{jd} + \underbrace{M_{ii}}_{1} K_{ik}V_{id} = \alpha_i \sum_{j=1}^{i-1}\underbrace{\Big(\prod_{m=j+1}^{i-1}\alpha_m\Big)}_{M_{(i-1)j}} K_{jk}V_{jd} + K_{ik}V_{id} = \alpha_i S_{(i-1)kd} + K_{ik}V_{id} \]
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>Why must decay be a scalar \(\alpha_i\)? (Mamba-1 vs. Mamba-2)</summary>
+    <div class="dbody">
+      <ul>
+        <li><strong>Mamba-1 (per-channel diagonal decay \(\alpha_{ik}\)):</strong> each state coordinate \(k\) has its own decay, so the cumulative mask is \(M_{ij\iP{k}}\)—it <strong>carries \(k\)</strong>. You cannot pull \(M_{ijk}\) outside \(\sum_k Q_{ik} K_{jk}\) as a plain \(L\times L\) attention mask, forcing slower elementwise parallel scans and small states (\(N = 16\)).</li>
+        <li><strong>Mamba-2 (scalar decay \(\alpha_i\) per head):</strong> \(M_{ij}\) drops \(k\), so \(M_{ij}\sum_k Q_{ik}K_{jk}\) immediately separates into masked attention. That unlocks dense Tensor Core GEMMs and \(8\times\) larger states (\(N = 64\text{–}128\)).</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>Relation to Linear Attention: why no \(\exp(\cdot)\), no positive kernel \(\phi\), and no denominator?</summary>
+    <div class="dbody">
+      <ul>
+        <li><strong>Standard Softmax Attention:</strong> \(\exp(\sum_k Q_{ik}K_{jk})\) wraps a nonlinearity around the \(k\)-sum, locking \(Q\) and \(K\) together so you cannot swap \(\sum_k\) and \(\sum_j\).</li>
+        <li><strong>Early Linear Attention (2020):</strong> replaced \(\exp(q^\top k)\) with non-negative \(\phi(q)^\top \phi(k)\) and kept a denominator \(z_i = \sum_{j \le i} \phi(K_j)\). With no forget gate (\(M_{ij} \equiv 1\)), old items accumulated forever inside the fixed state \(S\).</li>
+        <li><strong>Mamba-2 (SSD):</strong> drops the denominator (using output RMSNorm/GroupNorm for scale instead), drops the non-negativity requirement (identity \(\phi(x)=x\) inside SSD, preceded by <code>conv1d + SiLU</code> in the full block), and adds the data-dependent forget gate \(M_{ij}\).</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 2 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 2</span><h2>Chunkwise SSD: Split \(i \to (c, t)\) to Unlock Tensor Cores</h2></div>
+  <p class="note" style="margin-bottom:10px">Neither pure extreme is fast for long-context training. In <strong>pure token-by-token recurrence (\(Q = 1\))</strong>, even though all \(L\) tokens are known during training, causal masking (\(j \le i\)) gives every token a different state \(S_i\); reusing \(S_{i-1}\) forces \(L\) serial memory-bound steps (and Mamba-1's tree parallel scan would materialize \(K_{ik}V_{id}\) across all tokens—<strong>68.7 GB</strong> per layer at \(L=64\text{K}, H=32\)—without using Tensor Cores). In <strong>pure attention (\(Q = L\))</strong>, all rows run in parallel, but recomputing history costs \(O(L^2 D)\) FLOPs.</p>
+  <div class="pair">
+    <div class="cell">
+      <p>Mamba-2 partitions \(M\) into diagonal blocks (intra-chunk) and off-diagonal low-rank blocks (inter-chunk):</p>
+      \[ Y^{[c]} = \underbrace{\big(L^{[c]} \odot C^{[c]} B^{[c]\top}\big) X^{[c]}}_{\text{intra-chunk diagonal block}} + \underbrace{\mathrm{diag}(\gamma^{[c]})\,C^{[c]}\,H^{[c]}}_{\text{inter-chunk off-diagonal}} \]
+      \[ H^{[c+1]} = \Gamma^{[c]} H^{[c]} + B^{[c]\top}\,\mathrm{diag}\!\Big(\tfrac{\Gamma^{[c]}}{\gamma^{[c]}}\Big)\,X^{[c]} \]
+      <p>Four separate matrix blocks, superscripts, diagonal scaling wrappers, and transposes.</p>
+      <div class="ops"><b>Operations</b>block-matrix partitioning, \(\mathrm{diag}(\cdot)\) wrappers, transposes, state-passing diagram</div>
+    </div>
+    <div class="cell">
+      <p>Split \(i \to (c, t)\) and \(j \to (c', s)\). The causal sum splits into <strong>same chunk</strong> (\(c' = c\)) and <strong>earlier chunks</strong> (\(c' \lt c\)):</p>
+      \[ \begin{aligned}
+      O_{\iF{c}\iF{t}\iF{d}} &= \underbrace{\sum_{s \le t} Q_{ctk}\,M_{(c,t),(c,s)}\,K_{csk}\,V_{csd}}_{\text{same chunk } (c'=c)} \;+\; \underbrace{\sum_{c' \lt c,\, s} Q_{ctk}\,M_{(c,t),(c',s)}\,K_{c'sk}\,V_{c'sd}}_{\text{earlier chunks } (c' \lt c)} \\[6pt]
+      &= \underbrace{\big(\iP{M^{\text{intra}}_{cts}}\,Q_{ct\iS{k}}\,K_{cs\iS{k}}\big)\,V_{c\iS{s}d}}_{\text{intra-chunk } (c'=c):\ Q\times Q \text{ GEMMs}} \;+\; \underbrace{\iP{\gamma_{ct}}\,Q_{ct\iS{k}}\,S^{\text{prev}}_{c\iS{k}d}}_{\text{inter-chunk } (c' \lt c):\ Q\times D \text{ GEMMs}}
+      \end{aligned} \]
+      <p class="note">Why did \(c'\) disappear on line 2? The left term substitutes \(c' = c\); the right term sums all earlier chunks \(c' \lt c\) into the incoming state \(S^{\text{prev}}_{ckd}\).</p>
+      <p>And the chunk-boundary state \(S^{\text{prev}}_{ckd}\) satisfies a short \(N_c\)-step scan:</p>
+      \[ \Delta S_{ckd} = \Big(\iP{\tfrac{\Gamma_c}{\gamma_{c\iS{s}}}}\,K_{c\iS{s}k}\Big)\,V_{c\iS{s}d}, \qquad S^{\text{prev}}_{(c+1)kd} = \iP{\Gamma_c}\,S^{\text{prev}}_{ckd} + \Delta S_{ckd} \]
+      <p class="note">where \(\gamma_{ct} = \prod_{m=1}^{t} \alpha_{cm}\) (prefix decay to offset \(t\)), \(\Gamma_c = \gamma_{cQ}\) (full-chunk decay), and \(\Gamma_c/\gamma_{cs} = \prod_{m=s+1}^{Q} \alpha_{cm}\) (decay from \(s\) to the end of chunk \(c\)).</p>
+      <div class="ops"><b>Operations</b>split one index \(i \to (c, t)\), factor scalar product \(M_{(c,t),(c',s)}\)</div>
+    </div>
+  </div>
+  <div class="rule">
+    <b>Why every heavy operation is now a dense Tensor Core GEMM.</b>
+    With \(Q = 64\) and \(L = 65{,}536\), the serial scan shrinks \(64\times\) from \(65{,}536\) steps to \(N_c = 1{,}024\) steps, while all three heavy contractions—intra-chunk \(Q\times Q\) scores, per-chunk \(\Delta S_{ckd}\), and inter-chunk readout \(\gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\)—run completely in parallel across all \(N_c\) chunks as dense matrix multiplications.
+  </div>
+  <details>
+    <summary>Worked visual check: \(L = 4,\ Q = 2\) cross-cut &amp; rank-1 off-diagonal block</summary>
+    <div class="dbody">
+      <p>Cut the \(4\times 4\) matrix \(M\) from Showdown 1 into \(N_c = 2\) chunks of size \(Q = 2\) (Chunk 1: tokens 1, 2; Chunk 2: tokens 3, 4):</p>
+      \[ M = \left(\begin{array}{cc|cc} 1 & 0 & 0 & 0 \\ \alpha_2 & 1 & 0 & 0 \\ \hline \alpha_3\alpha_2 & \alpha_3 & 1 & 0 \\ \alpha_4\alpha_3\alpha_2 & \alpha_4\alpha_3 & \alpha_4 & 1 \end{array}\right) \]
+      <ul>
+        <li><strong>Upper-right block:</strong> all zeros (causal mask).</li>
+        <li><strong>Two diagonal blocks:</strong> independent \(2\times 2\) causal attention masks computed in parallel.</li>
+        <li><strong>Bottom-left off-diagonal block (Chunk 2 reading Chunk 1) is rank-1:</strong>
+          \[ \begin{pmatrix} \alpha_3\alpha_2 & \alpha_3 \\ \alpha_4\alpha_3\alpha_2 & \alpha_4\alpha_3 \end{pmatrix} = \underbrace{\begin{pmatrix} \alpha_3 \\ \alpha_4\alpha_3 \end{pmatrix}}_{\gamma_{2,t}\text{ (only Chunk 2)}} \;\cdot\; \underbrace{\begin{pmatrix} \alpha_2 & 1 \end{pmatrix}}_{\Gamma_1 / \gamma_{1,s}\text{ (only Chunk 1)}} \]
+          Both token 3 and token 4 read the <em>exact same</em> summarized state \(\Delta S_{1,kd} = \alpha_2 K_{1k}V_{1d} + 1\cdot K_{2k}V_{2d}\), scaled by \(\alpha_3\) and \(\alpha_4\alpha_3\) respectively (verified to \(1.11\times 10^{-16}\)).</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>General derivation: 3-way factorization of \(M_{(c,t),(c',s)}\) (verified to \(1.42\times 10^{-14}\))</summary>
+    <div class="dbody">
+      <p>Define the chunk-local cumulative decay \(\gamma_{ct} \equiv \prod_{m=1}^{t} \alpha_{cm}\) and full-chunk decay \(\Gamma_c \equiv \gamma_{cQ} = \prod_{m=1}^{Q} \alpha_{cm}\).</p>
+      <ul>
+        <li><strong>Case 1: Same chunk (\(c' = c,\ s \le t\)).</strong> Excess prefix factors cancel automatically:
+          \[ M^{\text{intra}}_{cts} = \prod_{m=s+1}^{t} \alpha_{cm} = \frac{\gamma_{ct}}{\gamma_{cs}} \qquad (s \le t,\ \text{else } 0) \]
+          Contract \(k\) first inside the \(Q\times Q\) tile: \(O^{\text{intra}}_{ctd} = \big(M^{\text{intra}}_{cts} Q_{ctk} K_{csk}\big) V_{csd}\).</li>
+        <li><strong>Case 2: Earlier chunk (\(c' \lt c\)).</strong> Any token \((c', s)\) decays to the end of its own chunk \(c'\), across every full chunk \(r\) between \(c'\) and \(c\), and into offset \(t\) of chunk \(c\):
+          \[ M_{(c,t),(c',s)} = \underbrace{\gamma_{ct}}_{\text{only } (c,t)} \cdot \underbrace{\Big(\prod_{r=c'+1}^{c-1} \Gamma_r\Big)}_{\text{chunk scan } c' \to c} \cdot \underbrace{\frac{\Gamma_{c'}}{\gamma_{c's}}}_{\text{only } (c',s)} \]
+          Pull every factor independent of \((c', s)\) outside the sum:
+          \[ O^{\text{inter}}_{ctd} = \gamma_{ct}\,Q_{ctk}\,\underbrace{\sum_{c' \lt c} \Big(\prod_{r=c'+1}^{c-1} \Gamma_r\Big)\underbrace{\Big(\frac{\Gamma_{c'}}{\gamma_{c's}}\,K_{c'sk}\,V_{c'sd}\Big)}_{\Delta S_{c'kd}}}_{S^{\text{prev}}_{ckd}} \]
+          The outer sum over \(c' \lt c\) has the exact 1-semiseparable form of Showdown 1 with decay \(\Gamma_c\), unrolling into \(S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \Delta S_{ckd}\).</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>Engineering note: compute \(\gamma_{ct}/\gamma_{cs}\) in log-space to avoid \(0/0\) NaNs</summary>
+    <div class="dbody">
+      <p>Never divide raw cumulative products in low precision: multiplying 64 gates of \(0.5\) gives \(0.5^{64} \approx 5.4\times 10^{-20}\), which underflows to <code>0.0</code> in float16 and produces <code>0/0 = NaN</code>. In practice, compute inside each chunk in float32:</p>
+      <p><code>log_gamma = torch.cumsum(torch.log(alpha_c), dim=-1)</code>, mask the strictly upper triangle (\(s \gt t\)) of <code>log_gamma[t] - log_gamma[s]</code> to <code>-inf</code> (preventing exponential overflow), then call <code>torch.exp(...)</code>. Verified in <code>verify_mamba2_ssd.py</code>.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE WIDGET 1 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Interactive</span><h2>Same 4-Tensor Product, Three Contraction Orders (\(L = 64\text{K},\ D_k = D_v = 128\), 1 head)</h2></div>
+  <div class="widget">
+    <div class="tabs" id="ssdTabs">
+      <button data-tab="quad">1 · Quadratic Attention (\(Q = L\))</button>
+      <button data-tab="rec">2 · Pure Recurrence (\(Q = 1\))</button>
+      <button data-tab="chunk">3 · Chunkwise SSD (\(Q = 64\))</button>
+    </div>
+    <div class="wtop">
+      <div class="ctl" id="ssdCtl"></div>
+      <div id="ssdChain"></div>
+      <div class="legend">
+        <span><b style="color:#0969da">i, c, t, d</b> free index</span>
+        <span><b style="color:#bc4c00">j, s, k</b> summed index</span>
+        <span><b style="color:#cf222e">M, &gamma;</b> causal decay factor</span>
+        <span><i style="border:2px dashed var(--ok)"></i>Tensor Core GEMM</span>
+        <span><i style="border:2px dashed var(--hot)"></i>bottleneck</span>
+        <span><i style="border:2px solid var(--ok);background:var(--ok-bg)"></i>chunk state \(S^{\text{prev}}_{ckd}\)</span>
+      </div>
+    </div>
+    <div class="winfo info" id="ssdInfo"></div>
+    <div class="wslider">
+      <h4>Trade-off Explorer: Drag Chunk Size \(Q\) to Watch Compute vs. Serial Depth</h4>
+      <div class="ctl">
+        Chunk size \(Q\)
+        <input type="range" id="qRange" min="0" max="8" step="1" value="3">
+        <b id="qLabel">64</b>
+        <span class="sep"></span>
+        <span>Chunks \(N_c = L/Q =\) <b id="ncLabel" style="min-width:auto">1,024</b></span>
+        <span class="sep"></span>
+        <span class="pill ok" id="qVerdict">Tensor-Core sweet spot</span>
+      </div>
+      <div class="brow">
+        <div class="bl">Compute (1 head, \(L = 64\text{K}\))<em id="qFlopFormula">4LQD (intra) + 4LD² (inter)</em></div>
+        <div class="bar"><i class="ok" id="barFlop"></i></div>
+        <div class="bv" id="valFlop">6.44 GFLOPs</div>
+      </div>
+      <div class="brow">
+        <div class="bl">Serial scan depth (\(N_c = L/Q\))<em id="qScanNote">64× shorter · dense SRAM-resident GEMMs</em></div>
+        <div class="bar"><i class="ok" id="barScan"></i></div>
+        <div class="bv" id="valScan">1,024 steps</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 3 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 3</span><h2>Hardware: Drop \(j\) from the Decode Cache (\(O(1)\) Constant State)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>In matrix papers, "linear-time inference" and "constant state size" are stated as separate architectural properties. Comparing decode caches across MHA, DeepSeek MLA, and Mamba-2 requires translating different shape conventions per paper.</p>
+    </div>
+    <div class="cell">
+      <p>Count the indices of the cached tensor: Topic 03 (DeepSeek MLA) dropped <strong>\(h\)</strong> to shrink the cache by \(H\), but kept <strong>\(j\)</strong>, so memory still grows linearly with \(L\). Mamba-2 drops <strong>\(j\)</strong> altogether—the cached state \(S_{hkd}\) carries no sequence index, so decode memory is constant at 1K, 128K, or 1M tokens.</p>
+    </div>
+  </div>
+
+  <div class="memblock">
+    <h3>3.1 · Decode cache across architectures (60 layers · BF16 · one sequence)</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Architecture &amp; cached tensor</th><th>Indices</th><th>Numbers / layer</th><th>At \(L = 128\text{K}\)</th><th>At \(L = 1\text{M}\)</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Standard MHA (\(H=32, D=128\)): \(K_{jhk},\ V_{jhd}\)</td>
+            <td>\(\iP{j},\ \iP{h},\ k\,/\,d\)</td>
+            <td>\(8{,}192 \times L\)</td>
+            <td>128.8 GB</td>
+            <td class="bad"><strong>1.03 TB</strong></td>
+          </tr>
+          <tr>
+            <td>DeepSeek MLA (Topic 03): \(C_{jc},\ K^{\text{rope}}_{jm}\)</td>
+            <td>\(\iP{j},\ c\,/\,m\) (no \(h\))</td>
+            <td>\(576 \times L\)</td>
+            <td>9.1 GB</td>
+            <td>72.5 GB</td>
+          </tr>
+          <tr class="total">
+            <td>Mamba-2 (\(H=32, D=128\)): \(S_{hkd}\)</td>
+            <td>\(h,\ k,\ d\) (<strong>no \(j\)</strong>)</td>
+            <td>\(524{,}288\) (constant)</td>
+            <td>62.9 MB (2,048× smaller)</td>
+            <td>62.9 MB (16,384× smaller)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:6px">Numbers use BF16 (2 bytes/element) for apples-to-apples comparison; keeping the recurrent state \(S_{hkd}\) in FP32 for numerical stability is still just <strong>125.8 MB</strong> at any length. Notice the crossover vs. MHA: \(2 H D L = H D^2 \iff L = D/2 = 64\) tokens.</p>
+  </div>
+
+  <div class="memblock">
+    <h3>3.2 · Interactive decode memory calculator (1K → 1M tokens)</h3>
+    <div class="widget">
+      <div class="wtop" style="border-bottom:none">
+        <div class="ctl">Context length
+          <input type="range" id="ctxRange" min="0" max="7" step="1" value="7">
+          <b id="ctxLabel">1M</b>
+          <span class="sep"></span>tokens · 60 layers · BF16 · one sequence
+        </div>
+        <div class="brow">
+          <div class="bl">Standard MHA (\(H=32, D=128\))<em>caches \(K_{\iP{j}hk},\ V_{\iP{j}hd}\) — grows with \(L\)</em></div>
+          <div class="bar"><i class="hot" id="barMha"></i></div>
+          <div class="bv" id="valMha"></div>
+        </div>
+        <div class="brow">
+          <div class="bl">DeepSeek MLA (Topic 03)<em>caches \(C_{\iP{j}c},\ K^{\text{rope}}_{\iP{j}m}\) — no \(h\), still has \(j\)</em></div>
+          <div class="bar"><i class="acc" id="barMla"></i></div>
+          <div class="bv" id="valMla"></div>
+        </div>
+        <div class="brow">
+          <div class="bl">Mamba-2 (SSD)<em>caches \(S_{hkd}\) — <strong>no \(j\)</strong>, constant \(O(1)\)</em></div>
+          <div class="bar"><i class="ok" id="barSsm"></i></div>
+          <div class="bv" id="valSsm"></div>
+        </div>
+      </div>
+    </div>
+    <details>
+      <summary>Production note: State Cache vs. KV Cache (3:1 hybrid layers, prefix caching &amp; <code>conv_state</code>)</summary>
+      <div class="dbody">
+        <ul>
+          <li><strong>Lossy compression → 3:1 hybrid layers:</strong> compressing 1M tokens into a fixed \(128\times 128\) matrix per head is lossy—verbatim needle-in-a-haystack copying degrades beyond capacity. Frontier models (Nemotron-H, Jamba, Qwen3-Next, Kimi Linear) interleave <strong>3 linear-state layers</strong> with <strong>1 full or MLA attention layer</strong> (keeps \(j\) for exact recall).</li>
+          <li><strong>In-place updates vs. append-only KV Cache:</strong> unlike a traditional KV Cache (where rolling back speculative decoding or sharing a prefix is a zero-copy pointer slice), Mamba-2 updates \(S_{hkd}\) <em>in place</em>. Engines like vLLM/SGLang snapshot \(S_{hkd}\) at checkpoint blocks to support prefix caching and rollback.</li>
+          <li><strong>Tiny <code>conv_state</code>:</strong> the full Mamba-2 block includes a short causal <code>conv1d</code> (typically kernel size 4) before SSD, adding only 3 tokens of local window state per sequence—negligible next to \(S_{hkd}\).</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <div class="memblock">
+    <h3>3.3 · The 4 GPU execution stages as 1-to-1 <code>torch.einsum</code></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Stage</th><th>Parallelism</th><th>Einstein equation</th><th>PyTorch <code>einsum</code></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>1 · Intra-chunk</strong></td>
+            <td>All \(N_c\) chunks parallel (GEMM)</td>
+            <td>\(O^{\text{intra}}_{ctd} = (M^{\text{intra}}_{cts} Q_{ctk} K_{csk}) V_{csd}\)</td>
+            <td><code>einsum("bhcts,bhctk,bhcsk,bhcsd-&gt;bhctd", ...)</code></td>
+          </tr>
+          <tr>
+            <td><strong>2 · Chunk delta</strong></td>
+            <td>All \(N_c\) chunks parallel (GEMM)</td>
+            <td>\(\Delta S_{ckd} = \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk} V_{csd}\)</td>
+            <td><code>einsum("bhcs,bhcsk,bhcsd-&gt;bhckd", ...)</code></td>
+          </tr>
+          <tr>
+            <td><strong>3 · State scan</strong></td>
+            <td>Short \(N_c = L/Q\) scan</td>
+            <td>\(S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \Delta S_{ckd}\)</td>
+            <td><code>Gamma[:, :, c] * state + dS[:, :, c]</code></td>
+          </tr>
+          <tr>
+            <td><strong>4 · Inter-chunk</strong></td>
+            <td>All \(N_c\) chunks parallel (GEMM)</td>
+            <td>\(O^{\text{inter}}_{ctd} = \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\)</td>
+            <td><code>einsum("bhct,bhctk,bhckd-&gt;bhctd", ...)</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:8px">Every stage runs directly as written, verified in float64 to \(1.42\times 10^{-14}\) in <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/mamba2/verify_mamba2_ssd.py" target="_blank" rel="noopener">verify_mamba2_ssd.py</a>. (Note: the full Mamba-2 block projects \(Q, K, V, \alpha\) and output gate \(Z\) in parallel for clean tensor parallelism.)</p>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 4 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 4</span><h2>Chunkwise Backward Pass: Reverse State Scan Without Transpose Hell</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Backpropagating through chunkwise SSD requires transposing the causal mask \(L^{[c]\top}\), flipping diagonal scalings, and carefully tracking which matrix multiplies on the left vs. right of the reverse state gradient \(\mathrm{d}H^{[c]}\):</p>
+      \[ \mathrm{d}H^{[c]} = \Gamma^{[c]}\,\mathrm{d}H^{[c+1]} + C^{[c]\top}\,\mathrm{diag}(\gamma^{[c]})\,\mathrm{d}Y^{[c]} \]
+      \[ \mathrm{d}B^{[c]} = \Big(\big(L^{[c]} \odot (\mathrm{d}Y^{[c]} X^{[c]\top})\big)^\top C^{[c]}\Big) + \mathrm{diag}\!\Big(\tfrac{\Gamma^{[c]}}{\gamma^{[c]}}\Big) X^{[c]}\,\mathrm{d}H^{[c+1]\top} \]
+      <div class="ops"><b>Operations</b>reverse scan, inner/outer transposes, left-vs-right \(\mathrm{diag}(\cdot)\) placement</div>
+    </div>
+    <div class="cell">
+      <p>Run the exact same \(N_c\)-step scan in reverse (\(c = N_c - 1\) down to \(0\)), with \(\overline{\Delta S}_{ckd} \equiv \bar{S}^{\text{prev}}_{(c+1)kd}\):</p>
+      \[ \bar{S}^{\text{prev}}_{ckd} = \Gamma_c\,\overline{\Delta S}_{ckd} + \gamma_{ct}\,Q_{ctk}\,\bar{O}_{ctd} \]
+      <p>Then read \(\bar{Q},\, \bar{K},\, \bar{V}\) straight off the forward indices (all \(N_c\) chunks in parallel; no transpose of \(M^{\text{intra}}_{cts}\)—just leave \(s\) free instead of \(t\)):</p>
+      \[ \bar{Q}_{ctk} = M^{\text{intra}}_{cts}\,K_{csk}\,V_{csd}\,\bar{O}_{ctd} + \gamma_{ct}\,S^{\text{prev}}_{ckd}\,\bar{O}_{ctd} \]
+      \[ \bar{K}_{csk} = M^{\text{intra}}_{cts}\,Q_{ctk}\,V_{csd}\,\bar{O}_{ctd} + \tfrac{\Gamma_c}{\gamma_{cs}}\,V_{csd}\,\overline{\Delta S}_{ckd} \]
+      \[ \bar{V}_{csd} = M^{\text{intra}}_{cts}\,Q_{ctk}\,K_{csk}\,\bar{O}_{ctd} + \tfrac{\Gamma_c}{\gamma_{cs}}\,K_{csk}\,\overline{\Delta S}_{ckd} \]
+      <div class="ops"><b>Operations</b>match left-hand-side indices (verified vs. <code>torch.autograd</code> to \(7.11\times 10^{-15}\))</div>
+    </div>
+  </div>
+  <details>
+    <summary>Step-by-step derivation via scalar differentials (\(\mathrm{d}\mathcal{L} = \bar{Y}\,\mathrm{d}Y\))</summary>
+    <div class="dbody">
+      <p>The entire chunkwise forward graph is three multilinear equations:
+        (1) \(O_{ctd} = M^{\text{intra}}_{cts} Q_{ctk} K_{csk} V_{csd} + \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\),
+        (2) \(\Delta S_{ckd} = \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk} V_{csd}\), and
+        (3) \(S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \Delta S_{ckd}\).
+        To get any gradient \(\bar{X}\), substitute \(\mathrm{d}Y\) into \(\bar{Y}\,\mathrm{d}Y\), sum over every downstream branch that uses \(X\), and read off the coefficient in front of \(\mathrm{d}X\):</p>
+      <ul>
+        <li><strong>Step 1a · \(\overline{\Delta S}_{ckd}\):</strong> \(\Delta S_{ckd}\) appears only once—in (3) with coefficient \(1\)—so \(\overline{\Delta S}_{ckd} = \bar{S}^{\text{prev}}_{(c+1)kd}\) (boundary \(\bar{S}^{\text{prev}}_{N_c,kd} = 0\)).</li>
+        <li><strong>Step 1b · \(\bar{S}^{\text{prev}}_{ckd}\) (reverse scan):</strong> \(S^{\text{prev}}_{ckd}\) feeds two branches—next-chunk state (3) with factor \(\Gamma_c\), and this chunk's output (1) via \(\bar{O}_{ctd}\cdot(\gamma_{ct}Q_{ctk}\,\mathrm{d}S^{\text{prev}}_{ckd})\):
+          \[ \bar{S}^{\text{prev}}_{ckd} = \Gamma_c\,\overline{\Delta S}_{ckd} + \gamma_{ct}\,Q_{ctk}\,\bar{O}_{ctd} \]
+          Because \(t\) is absent from the left-hand side, it automatically sums all \(Q\) tokens in chunk \(c\); because chunk \(c\) needs chunk \(c+1\), the scan runs from \(N_c - 1\) down to \(0\).</li>
+        <li><strong>Step 2 · Parallel \(\bar{Q},\, \bar{K},\, \bar{V}\):</strong> read coefficients directly from (1) and (2):
+          <ul>
+            <li>\(Q_{ctk}\) appears only in (1) \(\implies \bar{Q}_{ctk} = M^{\text{intra}}_{cts} K_{csk} V_{csd} \bar{O}_{ctd} + \gamma_{ct} S^{\text{prev}}_{ckd} \bar{O}_{ctd}\).</li>
+            <li>\(K_{csk}\) appears in (1) and (2) \(\implies \bar{K}_{csk} = M^{\text{intra}}_{cts} Q_{ctk} V_{csd} \bar{O}_{ctd} + \tfrac{\Gamma_c}{\gamma_{cs}} V_{csd} \overline{\Delta S}_{ckd}\).</li>
+            <li>\(V_{csd}\) appears symmetrically in (1) and (2) \(\implies \bar{V}_{csd} = M^{\text{intra}}_{cts} Q_{ctk} K_{csk} \bar{O}_{ctd} + \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk} \overline{\Delta S}_{ckd}\).</li>
+          </ul>
+          Why does \(M^{\text{intra}}_{cts}\) never need a transpose? In the forward pass \(t\) is free on the left and \(s\) is summed; in \(\bar{K}_{csk}\) and \(\bar{V}_{csd}\), \(s\) is free on the left so \(t\) is summed automatically.</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SUMMARY -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Summary</span><h2>Results Side by Side</h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Concept</th><th>Matrix calculus</th><th>Einstein Notation Tensor Calculus</th><th>What the indices say</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>State Space Duality</td>
+          <td>\(H_i = a_i H_{i-1} + B_i^\top X_i\) vs. \((M \odot CB^\top)X\)</td>
+          <td>\(O_{id} = Q_{ik} M_{ij} K_{jk} V_{jd}\)</td>
+          <td>Contract \(k\) first (attention) vs. \(j\) first (SSM)</td>
+        </tr>
+        <tr>
+          <td>Scalar decay choice</td>
+          <td>\(A_i = a_i I\)</td>
+          <td>\(M_{ij}\) (no \(k\)) vs. Mamba-1's \(M_{ijk}\)</td>
+          <td>Drops \(k\) so \(M_{ij}\) pulls outside \(\sum_k\)</td>
+        </tr>
+        <tr>
+          <td>Chunkwise SSD</td>
+          <td>Diagonal blocks \(L^{[c]}\) + \(\mathrm{diag}(\gamma^{[c]})C^{[c]}H^{[c]}\)</td>
+          <td>\((M^{\text{intra}}_{cts} Q_{ctk} K_{csk})V_{csd} + \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\)</td>
+          <td>Split \(i \to (c, t)\); factor \(M\) across chunk walls</td>
+        </tr>
+        <tr>
+          <td>Decode cache</td>
+          <td>"Constant \(O(1)\) hidden state"</td>
+          <td>\(S_{hkd}\) (no \(j\) anywhere)</td>
+          <td>62.9 MB constant (16,384× smaller than MHA at 1M)</td>
+        </tr>
+        <tr>
+          <td>Chunkwise backward</td>
+          <td>Reverse scan with \(L^{[c]\top}\) and \(\mathrm{d}H^{[c+1]\top}\)</td>
+          <td>\(\bar{K}_{csk} = M^{\text{intra}}_{cts} Q_{ctk} V_{csd} \bar{O}_{ctd} + \frac{\Gamma_c}{\gamma_{cs}} V_{csd} \overline{\Delta S}_{ckd}\)</td>
+          <td>Leave \(s\) free, sum \(t\): zero transposes</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="teaser">
+    <strong>Next up — Mamba-2's one limitation:</strong> its state update \(S_{ikd} = \alpha_i S_{(i-1)kd} + K_{ik}V_{id}\) is <em>purely additive</em>. Writing \(v_{\text{new}}\) to an existing unit key \(k\) gives \(v_{\text{old}} + v_{\text{new}}\)—it cannot erase a single key without decaying the whole matrix.
+    In <strong>05 · Gated DeltaNet</strong> (coming next), we derive how the Delta Rule overwrites keys selectively and how the 3-line WY trick plugs straight back into this exact 4-stage SSD backbone.
+  </div>
+
+  <div class="memblock">
+    <h3>The series so far</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Topic</th><th>What Einstein notation made obvious</th></tr></thead>
+        <tbody>
+          <tr><td><a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a></td><td>Foundations: 3 rules, Kronecker delta backprop, and associativity.</td></tr>
+          <tr><td><a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a></td><td>Backward math: \(D_i = O_{id}\bar{O}_{id}\) is one step of associativity.</td></tr>
+          <tr><td><a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a></td><td>Kernel design: free index = owner, summed index = sweep direction.</td></tr>
+          <tr><td><a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a></td><td>Architecture design: drop \(h\) from the cache; Decoupled RoPE follows from the indices.</td></tr>
+          <tr><td><strong>04 · Mamba-2 (SSD)</strong></td><td>Sequence duality: move parentheses for SSD; split \(i \to (c, t)\) for GEMMs; drop \(j\) for \(O(1)\) state.</td></tr>
+          <tr><td>05 · Gated DeltaNet <span class="note">(coming next)</span></td><td>Selective overwrite: factor \(K_{ctk}\) and invert a \(64\times 64\) triangular matrix to reuse Mamba-2 SSD.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Index convention: <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/tensor-index-convention/SKILL.md" target="_blank" rel="noopener">tensor-index-convention</a> · Numerical check: <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/mamba2/verify_mamba2_ssd.py" target="_blank" rel="noopener">verify_mamba2_ssd.py</a>
+</footer>
+
+</div>
+
+<!-- ============================================================ WIDGET 1 TEMPLATES -->
+<template id="chain-quad">
+  <div class="chain">
+    <div class="grp blocked"><span class="glabel">contract \(k\) first: builds \(L\times L\) matrix ✗</span>
+      <div class="chip">\(Q_{\iF{i}\iS{k}}\)</div>
+      <div class="link"><span>\(\iS{k}\)</span></div>
+      <div class="chip">\(K_{\iS{j}\iS{k}}\)</div>
+      <div class="link"><span>\(\iP{i,j}\)</span></div>
+      <div class="chip rot">\(M_{\iP{i}\iP{j}}\)</div>
+    </div>
+    <div class="link"><span>\(\iS{j}\)</span></div>
+    <div class="chip">\(V_{\iS{j}\iF{d}}\)</div>
+  </div>
+</template>
+<template id="info-quad">
+  <h3>1 · Quadratic Attention (\(Q = L\)): fully parallel, but \(O(L^2 D)\) compute</h3>
+  <div class="eqbox">\[ O_{\iF{i}\iF{d}} = \underbrace{\big(\iP{M_{ij}}\,Q_{i\iS{k}}\,K_{j\iS{k}}\big)}_{A_{ij}\text{ (shape } L\times L\text{)}}\,V_{\iS{j}d} \]</div>
+  <p>Contracting \(k\) first lets every row \(i\) run independently against raw \(K_1 \dots K_i\) (serial depth = 1), saturating Tensor Cores—but forming the \(L \times L\) score tensor costs \(4 L^2 D\) FLOPs per head.</p>
+  <div class="stats">
+    <div class="stat bad"><span>Compute per head (\(L=64\text{K}, D=128\))</span><b>2.20 TFLOPs</b><em>\(4 L^2 D\): 341× more FLOPs than \(Q=64\)</em></div>
+    <div class="stat ok"><span>Serial scan depth</span><b>1 step</b><em>zero sequential dependency</em></div>
+  </div>
+</template>
+
+<template id="chain-rec">
+  <div class="chain">
+    <div class="chip">\(Q_{\iF{i}\iS{k}}\)</div>
+    <div class="link"><span>\(\iS{k}\)</span></div>
+    <div class="grp blocked"><span class="glabel">contract \(j\) first: \(L\) serial memory-bound steps ✗</span>
+      <div class="chip rot">\(M_{\iP{i}\iS{j}}\)</div>
+      <div class="link"><span>\(\iS{j}\)</span></div>
+      <div class="chip">\(K_{\iS{j}\iS{k}}\)</div>
+      <div class="link"><span>\(\iS{j}\)</span></div>
+      <div class="chip">\(V_{\iS{j}\iF{d}}\)</div>
+    </div>
+  </div>
+</template>
+<template id="info-rec">
+  <h3>2 · Pure Recurrence (\(Q = 1\)): lowest FLOPs, but starves Tensor Cores</h3>
+  <div class="eqbox">\[ O_{\iF{i}\iF{d}} = Q_{i\iS{k}}\,\underbrace{\big(\iP{M_{i\iS{j}}}\,K_{\iS{j}k}\,V_{\iS{j}d}\big)}_{S_{ikd} = \alpha_i S_{(i-1)kd} + K_{ik}V_{id}} \]</div>
+  <p>Contracting \(j\) first via recurrence drops FLOPs by \(512\times\) to \(4 L D^2\). Ideal for 1-token decode, but during training causal masking forces \(S_i\) to wait on \(S_{i-1}\) across \(L = 65{,}536\) sequential outer-product / vector-matrix steps (arithmetic intensity \(\approx 1\)), leaving Tensor Cores idle.</p>
+  <div class="stats">
+    <div class="stat ok"><span>Compute per head (\(L=64\text{K}, D=128\))</span><b>4.29 GFLOPs</b><em>\(4 L D^2\): theoretical minimum</em></div>
+    <div class="stat bad"><span>Serial scan depth</span><b>65,536 steps</b><em>memory-bound matvecs, no GEMMs</em></div>
+  </div>
+</template>
+
+<template id="chain-chunk">
+  <div class="crow">
+    <span class="rl">intra · \(c' = c\)</span>
+    <div class="chain">
+      <div class="grp mergeable"><span class="glabel">\(N_c\) parallel \(64\times 64\) GEMMs ✓</span>
+        <div class="chip rot">\(M^{\text{intra}}_{\iF{c}\iF{t}\iS{s}}\)</div>
+        <div class="link"><span>\(\iF{t},\iS{s}\)</span></div>
+        <div class="chip">\(Q_{\iF{c}\iF{t}\iS{k}}\)</div>
+        <div class="link"><span>\(\iS{k}\)</span></div>
+        <div class="chip">\(K_{\iF{c}\iS{s}\iS{k}}\)</div>
+      </div>
+      <div class="link"><span>\(\iS{s}\)</span></div>
+      <div class="chip">\(V_{\iF{c}\iS{s}\iF{d}}\)</div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">inter · \(c' \lt c\)</span>
+    <div class="chain">
+      <div class="grp mergeable"><span class="glabel">\(N_c\) parallel \(64\times 128\) GEMMs ✓</span>
+        <div class="chip rot">\(\gamma_{\iF{c}\iF{t}}\)</div>
+        <div class="link"><span>\(\iF{c},\iF{t}\)</span></div>
+        <div class="chip">\(Q_{\iF{c}\iF{t}\iS{k}}\)</div>
+      </div>
+      <div class="link wide"><span>\(\iS{k}\)</span></div>
+      <div class="chip cache">\(S^{\text{prev}}_{\iF{c}\iS{k}\iF{d}}\)<span class="tag">short scan · \(N_c = 1{,}024\)</span></div>
+    </div>
+  </div>
+</template>
+<template id="info-chunk">
+  <h3>3 · Chunkwise SSD (\(Q = 64\)): both bars collapse at the Tensor-Core sweet spot</h3>
+  <div class="eqbox">\[ O_{ctd} = \big(M^{\text{intra}}_{cts}\,Q_{ctk}\,K_{csk}\big)\,V_{csd} + \gamma_{ct}\,Q_{ctk}\,S^{\text{prev}}_{ckd} \]</div>
+  <ul>
+    <li><strong>Intra-chunk (\(c' = c\)):</strong> uses the quadratic bracket inside each tiny \(64\times 64\) chunk—all \(1{,}024\) chunks run in parallel on Tensor Cores.</li>
+    <li><strong>Inter-chunk (\(c' \lt c\)):</strong> uses the recurrent bracket across chunk boundaries—\(64\times\) shorter serial chain, and both \(\Delta S_{ckd}\) and \(\gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\) are dense GEMMs.</li>
+  </ul>
+  <div class="stats">
+    <div class="stat ok"><span>Compute per head (\(L=64\text{K}, Q=64\))</span><b>6.44 GFLOPs</b><em>only 1.5× recurrence · 341× less than quadratic</em></div>
+    <div class="stat ok"><span>Serial scan depth</span><b>1,024 steps</b><em>64× shorter than \(Q=1\) · &gt;99% FLOPs in GEMMs</em></div>
+  </div>
+</template>
+
+<script>
+  function setAll(open){ document.querySelectorAll('details').forEach(d => d.open = open); }
+  function typeset(el){ if (window.renderMathInElement) renderMathInElement(el, window.KOPTS); }
+  function fill(el, id){ el.innerHTML = document.getElementById(id).innerHTML; }
+
+  /* ---------- Widget 1: SSD Contraction Orders + Chunk Size Q Slider ---------- */
+  (function(){
+    const tabs = document.getElementById('ssdTabs');
+    const ctl = document.getElementById('ssdCtl');
+    const chain = document.getElementById('ssdChain');
+    const info = document.getElementById('ssdInfo');
+    const qRange = document.getElementById('qRange');
+
+    const L = 65536, D = 128;
+    const qVals = [1, 16, 32, 64, 128, 256, 1024, 4096, 65536];
+    const tabToQIdx = { quad: 8, rec: 0, chunk: 3 };
+    const hints = {
+      quad: 'Contract k first across the entire sequence: zero scan, quadratic FLOPs.',
+      rec: 'Contract j first token by token: minimal FLOPs, L serial memory-bound steps.',
+      chunk: 'Split i into (c, t): quadratic inside each 64-token tile, recurrent across tiles.'
+    };
+    let activeTab = 'chunk';
+
+    function fmtFlops(f){
+      if (f >= 1e12) return (f / 1e12).toFixed(2) + ' TFLOPs';
+      return (f / 1e9).toFixed(2) + ' GFLOPs';
+    }
+
+    function updateSlider(idx){
+      const Q = qVals[idx];
+      const Nc = L / Q;
+      const maxFlops = 4 * L * L * D;
+      let flops, formula;
+      if (Q === 1) {
+        flops = 4 * L * D * D;
+        formula = '4LD² (pure recurrence)';
+      } else if (Q === L) {
+        flops = 4 * L * L * D;
+        formula = '4L²D (pure quadratic attention)';
+      } else {
+        flops = 4 * L * Q * D + 4 * L * D * D;
+        formula = '4LQD (intra) + 4LD² (inter)';
+      }
+      const flopPct = Math.min(100, 100 * flops / maxFlops);
+      const scanPct = Math.min(100, 100 * Nc / L);
+
+      document.getElementById('qLabel').textContent = Q === L ? '65,536 (L)' : String(Q);
+      document.getElementById('ncLabel').textContent = Nc.toLocaleString();
+      document.getElementById('qFlopFormula').textContent = formula;
+      document.getElementById('valFlop').textContent = fmtFlops(flops);
+      document.getElementById('valScan').textContent = Nc === 1 ? '1 step' : Nc.toLocaleString() + ' steps';
+
+      const barFlop = document.getElementById('barFlop');
+      const barScan = document.getElementById('barScan');
+      const verdict = document.getElementById('qVerdict');
+      const scanNote = document.getElementById('qScanNote');
+
+      barFlop.style.width = flopPct + '%';
+      barScan.style.width = scanPct + '%';
+
+      if (Q === 1) {
+        barFlop.className = 'ok';
+        barScan.className = 'hot';
+        verdict.className = 'pill bad';
+        verdict.textContent = 'Serial bottleneck (memory-bound)';
+        scanNote.textContent = 'Every token waits on the previous state';
+      } else if (Q <= 32) {
+        barFlop.className = 'ok';
+        barScan.className = 'acc';
+        verdict.className = 'pill';
+        verdict.textContent = 'Small tiles (under-utilizes Tensor Cores)';
+        scanNote.textContent = Q + '× shorter than token recurrence';
+      } else if (Q <= 128) {
+        barFlop.className = 'ok';
+        barScan.className = 'ok';
+        verdict.className = 'pill ok';
+        verdict.textContent = 'Tensor-Core sweet spot';
+        scanNote.textContent = Q + '× shorter · dense SRAM-resident GEMMs';
+      } else if (Q < L) {
+        barFlop.className = 'acc';
+        barScan.className = 'ok';
+        verdict.className = 'pill';
+        verdict.textContent = 'Intra-chunk GEMMs begin to dominate';
+        scanNote.textContent = Q + '× shorter, but intra FLOPs grow as Q';
+      } else {
+        barFlop.className = 'hot';
+        barScan.className = 'ok';
+        verdict.className = 'pill bad';
+        verdict.textContent = 'Quadratic compute blow-up';
+        scanNote.textContent = 'Zero scan, but 341× more FLOPs than Q=64';
+      }
+    }
+
+    function renderTab(syncSlider){
+      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
+      ctl.textContent = hints[activeTab];
+      fill(chain, 'chain-' + activeTab);
+      fill(info, 'info-' + activeTab);
+      typeset(chain); typeset(info);
+      if (syncSlider) {
+        qRange.value = String(tabToQIdx[activeTab]);
+        updateSlider(tabToQIdx[activeTab]);
+      }
+    }
+
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      activeTab = b.dataset.tab;
+      renderTab(true);
+    });
+    qRange.addEventListener('input', () => {
+      const idx = +qRange.value;
+      updateSlider(idx);
+      const Q = qVals[idx];
+      const nextTab = Q === 1 ? 'rec' : (Q === L ? 'quad' : 'chunk');
+      if (nextTab !== activeTab) {
+        activeTab = nextTab;
+        renderTab(false);
+      }
+    });
+    renderTab(true);
+  })();
+
+  /* ---------- Widget 2: Decode Memory Calculator (1K -> 1M) ---------- */
+  (function(){
+    const lens = [1024, 4096, 16384, 65536, 131072, 262144, 524288, 1048576];
+    const labels = ['1K', '4K', '16K', '64K', '128K', '256K', '512K', '1M'];
+    const LAYERS = 60, BYTES = 2;
+    const MHA_PER_TOK = 2 * 32 * 128;
+    const MLA_PER_TOK = 512 + 64;
+    const SSM_CONST = 32 * 128 * 128;
+
+    const range = document.getElementById('ctxRange');
+    const maxBytes = lens[lens.length - 1] * MHA_PER_TOK * LAYERS * BYTES;
+    const ssmBytes = SSM_CONST * LAYERS * BYTES;
+
+    function fmt(b){
+      if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB';
+      if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB';
+      return (b / 1e6).toFixed(1) + ' MB';
+    }
+
+    function update(){
+      const idx = +range.value;
+      const n = lens[idx];
+      const mha = n * MHA_PER_TOK * LAYERS * BYTES;
+      const mla = n * MLA_PER_TOK * LAYERS * BYTES;
+      const ratio = Math.round(mha / ssmBytes);
+
+      document.getElementById('ctxLabel').textContent = labels[idx];
+      document.getElementById('barMha').style.width = (100 * mha / maxBytes) + '%';
+      document.getElementById('barMla').style.width = (100 * mla / maxBytes) + '%';
+      document.getElementById('barSsm').style.width = (100 * ssmBytes / maxBytes) + '%';
+      document.getElementById('valMha').textContent = fmt(mha);
+      document.getElementById('valMla').textContent = fmt(mla);
+      document.getElementById('valSsm').textContent = fmt(ssmBytes) + ' (' + ratio.toLocaleString() + '×)';
+    }
+
+    range.addEventListener('input', update);
+    update();
+  })();
+</script>
+</body>
+</html>
