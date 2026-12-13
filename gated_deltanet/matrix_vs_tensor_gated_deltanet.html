@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gated DeltaNet &amp; the WY Trick · Matrix Calculus vs. Einstein Notation Tensor Calculus</title>
+<script>
+  /* KaTeX options shared by the page and the interactive widgets.
+     \iF = free index (blue), \iS = summed index (orange), \iP = gate/coupling factor (red). */
+  window.KOPTS = {
+    delimiters: [{left:'\\[', right:'\\]', display:true}, {left:'\\(', right:'\\)', display:false}],
+    throwOnError: false,
+    macros: {
+      "\\iF": "{\\color{##0969da}{#1}}",
+      "\\iS": "{\\color{##bc4c00}{#1}}",
+      "\\iP": "{\\color{##cf222e}{#1}}"
+    }
+  };
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, window.KOPTS);"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text:#1f2328; --muted:#656d76; --faint:#8c959f;
+    --line:#d8dee4; --line-soft:#eaeef2; --panel:#f6f8fa; --accent:#0969da;
+    --ok:#1a7f37; --ok-bg:#dafbe1; --hot:#cf222e; --hot-bg:#ffebe9; --sum:#bc4c00;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#fff;color:var(--text);line-height:1.55;font-size:15px}
+  .wrap{max-width:1320px;margin:0 auto;padding:40px 32px 64px}
+
+  /* Top topic navigation */
+  .topnav{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .topnav a{font-size:13px;font-weight:500;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 12px;transition:all .15s}
+  .topnav a:hover{border-color:var(--accent);color:var(--accent)}
+  .topnav a.active{background:var(--panel);color:var(--text);border-color:var(--text);font-weight:600}
+
+  /* Header */
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+  header h1{font-size:25px;font-weight:700;letter-spacing:-.015em}
+  header p{color:var(--muted);margin-top:6px;font-size:14px;max-width:880px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .controls button{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+  .controls button:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* Sticky column titles */
+  .colhead{position:sticky;top:0;z-index:5;background:#fff;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:28px}
+  .colhead div{padding:14px 20px;font-weight:600;font-size:14px;letter-spacing:.01em}
+  .colhead div > span{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .colhead div:first-child{border-right:1px solid var(--line)}
+
+  /* Step section */
+  section.step{margin-bottom:36px}
+  .step-title{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .step-num{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 8px;white-space:nowrap}
+  .step-title h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .cell{padding:16px 20px;min-width:0}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell p{margin:6px 0}
+  .cell ul{margin:4px 0 4px 18px}
+  .cell li{margin:3px 0}
+  .ops{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .ops b{font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin-right:6px}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:.6em 0}
+  .note{color:var(--muted);font-size:13px}
+  .bad{color:var(--hot)}
+  .good{color:var(--ok)}
+  code{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:var(--panel);border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+  th .katex,.crow .rl .katex{text-transform:none}
+
+  .rule{margin-top:12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px 16px;background:#fff;font-size:14.5px}
+  .rule b{font-weight:600}
+
+  /* Expandable panels */
+  details{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  details > summary{list-style:none;cursor:pointer;padding:10px 16px;font-size:13.5px;font-weight:500;color:var(--accent);user-select:none}
+  details > summary::-webkit-details-marker{display:none}
+  details > summary::before{content:'▸';display:inline-block;width:16px;transition:transform .15s}
+  details[open] > summary::before{transform:rotate(90deg)}
+  details[open] > summary{border-bottom:1px solid var(--line)}
+  .dbody{padding:12px 20px 14px;font-size:14px}
+  .dbody p{margin:6px 0}
+  .dbody ul{margin:4px 0 4px 18px}
+  .dbody li{margin:4px 0}
+
+  /* Tables */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid var(--line-soft);padding:10px 14px;text-align:left;vertical-align:middle}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:var(--panel);border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:none}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:hidden;overflow-x:auto}
+  tr.total td{background:var(--ok-bg);font-weight:600}
+  .memblock{margin-top:20px}
+  .memblock h3{font-size:15px;font-weight:600;margin-bottom:8px}
+
+  /* ---------- Interactive widgets ---------- */
+  .widget{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .tabs button{font:inherit;font-size:13.5px;font-weight:500;color:var(--muted);background:transparent;border:none;border-right:1px solid var(--line);padding:11px 18px;cursor:pointer}
+  .tabs button.active{background:#fff;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+  .tabs button:hover{color:var(--accent)}
+  .wtop{padding:18px 24px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .winfo{padding:18px 24px}
+  .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);min-height:30px}
+  .ctl button{font:inherit;font-size:12.5px;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+  .ctl button:hover{border-color:var(--accent);color:var(--accent)}
+  .ctl button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ctl .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .ctl b{color:var(--text);font-family:'JetBrains Mono',monospace;min-width:38px}
+  input[type=range]{accent-color:var(--accent);width:155px}
+
+  /* Simulator grid */
+  .simgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+  .simcard{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff}
+  .simcard.ok{border-color:var(--ok);background:rgba(26,127,55,.03)}
+  .simcard.bad{border-color:var(--hot);background:rgba(207,34,46,.03)}
+  .simcard h4{font-size:14px;font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .simrow{margin:10px 0 4px}
+  .simmeta{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:4px;gap:8px}
+  .simmeta strong{color:var(--text);font-family:'JetBrains Mono',monospace}
+  .bar{height:20px;background:var(--panel);border:1px solid var(--line);border-radius:5px;overflow:hidden;position:relative}
+  .bar i{display:block;height:100%;min-width:2px;transition:width .2s}
+  .bar i.hot{background:#ff8182}
+  .bar i.ok{background:#2da44e}
+  .bar i.acc{background:var(--accent)}
+  .bar .marker{position:absolute;top:0;bottom:0;width:2px;background:#1f2328;z-index:2}
+  .simformula{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-top:4px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .pill.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .pill.bad{background:var(--hot-bg);border-color:var(--hot);color:var(--hot)}
+
+  /* Index chain */
+  .chain{display:flex;align-items:center;flex-wrap:nowrap;padding:34px 4px 26px;min-height:118px}
+  .chip{position:relative;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:#fff;font-size:16px;white-space:nowrap}
+  .chip.rot{border:2px solid var(--hot);background:var(--hot-bg)}
+  .chip.cache{border:2px solid var(--ok);background:var(--ok-bg)}
+  .chip .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-21px;font-size:11px;font-weight:600;color:var(--ok);white-space:nowrap}
+  .chip .tag.muted{color:var(--muted)}
+  .link{width:42px;height:2px;background:#c9d1d9;position:relative;flex:none}
+  .link.wide{width:76px}
+  .link > span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:14px}
+  .grp{position:relative;display:flex;align-items:center;border:2px dashed var(--line);border-radius:9px;padding:7px}
+  .grp.has-tag{padding:8px 14px 26px 22px}
+  .grp .glabel{position:absolute;top:-25px;left:6px;font-size:12px;font-weight:600;white-space:nowrap}
+  .grp.mergeable{border-color:var(--ok);background:rgba(26,127,55,.04)}
+  .grp.mergeable .glabel{color:var(--ok)}
+  .grp.blocked{border-color:var(--hot);background:rgba(207,34,46,.04)}
+  .grp.blocked .glabel{color:var(--hot)}
+  .crow{display:flex;align-items:center;gap:18px}
+  .crow .rl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;width:136px;flex:none}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .legend > span{display:inline-flex;align-items:center;gap:6px}
+  .legend b{font-family:'JetBrains Mono',monospace;font-size:13px}
+  .legend i{display:inline-block;width:16px;height:12px;border-radius:3px}
+
+  .info h3{font-size:15px;font-weight:600;margin-bottom:6px}
+  .info p{margin:8px 0;font-size:14px}
+  .info ul{margin:6px 0 6px 18px;font-size:14px}
+  .info li{margin:4px 0}
+  .eqbox{background:var(--panel);border:1px solid var(--line-soft);border-radius:6px;padding:4px 14px;margin:10px 0;overflow-x:auto}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .stat{border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-width:210px;flex:1 1 210px;max-width:390px;background:#fff}
+  .stat > span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+  .stat b{display:block;font-size:19px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px}
+  .stat em{display:block;font-style:normal;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .stat.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .stat.bad b{color:var(--hot)}
+  .stat.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .stat.ok b{color:var(--ok)}
+
+  footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  footer a{color:var(--accent)}
+
+  @media (max-width:900px){
+    .wrap{padding:24px 16px 48px}
+    .pair,.colhead,.simgrid{grid-template-columns:1fr}
+    .cell + .cell{border-left:none;border-top:1px solid var(--line-soft)}
+    .colhead{position:static}
+    .crow{flex-direction:column;align-items:flex-start;gap:4px}
+    .crow .rl{width:auto}
+  }
+  @media (max-width:600px){
+    .tabs button{flex:1 1 100%;text-align:left;border-right:none;border-bottom:1px solid var(--line)}
+    .tabs button:last-child{border-bottom:none}
+    .wtop,.winfo{padding:14px 14px}
+    .cell{padding:14px 14px}
+    .rule{padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="topnav">
+  <a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a>
+  <a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a>
+  <a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a>
+  <a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a>
+  <a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2 (SSD)</a>
+  <a href="matrix_vs_tensor_gated_deltanet.html" class="active">05 · Gated DeltaNet</a>
+</nav>
+
+<header>
+  <div>
+    <h1>Gated DeltaNet &amp; the WY Trick, Derived Two Ways</h1>
+    <p>Four showdowns between matrix calculus (left) and Einstein notation (right). Mamba-2's state update is purely additive and cannot overwrite a single key without wiping others. Gated DeltaNet fixes this with a non-commutative rank-1 update—yet in Einstein notation, three lines of algebra turn it straight back into Topic 04's Mamba-2 SSD chunkwise backbone.</p>
+  </div>
+  <div class="controls">
+    <button onclick="setAll(true)">Expand all</button>
+    <button onclick="setAll(false)">Collapse all</button>
+  </div>
+</header>
+
+<div class="colhead">
+  <div>Matrix Calculus<span>Householder reflectors, non-commutative products, recursive WY lemmas</span></div>
+  <div>Einstein Notation Tensor Calculus<span>Factor one shared index \(K_{ctk}\), invert one \(64\times 64\) triangular matrix</span></div>
+</div>
+
+<!-- ============================================================ STEP 0 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Step 0</span><h2>Notation (Building Directly on Topic 04 · Mamba-2 SSD)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <ul>
+        <li>Same sequence tensors as <a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2 (SSD)</a>: \(Q, K \in \mathbb{R}^{L\times D_k}\), \(V \in \mathbb{R}^{L\times D_v}\), recurrent state \(S_i \in \mathbb{R}^{D_k\times D_v}\).</li>
+        <li>Two data-dependent scalar gates per token per head: global decay \(\alpha_i \in (0, 1]\) and overwrite step size \(\beta_i \in (0, 1]\).</li>
+        <li><strong>Key normalization:</strong> every key vector \(k_i\) is L2-normalized (\(\|k_i\|_2 = 1\)) so \((I - \beta_i k_i k_i^\top)\) stays contractive.</li>
+      </ul>
+    </div>
+    <div class="cell">
+      <ul>
+        <li>\(i, j \in [1, L]\) split into \(N_c = L/Q\) chunks of size \(Q = 64\): \(i \to (c, t)\), \(j \to (c', s)\).</li>
+        <li>\(k, k' \in [1, D_k]\) (\(128\)) · \(d \in [1, D_v]\) (\(128\)). Kronecker delta \(\delta_{kk'}\) is \(1\) if \(k = k'\), else \(0\).</li>
+        <li>Chunk decay from Topic 04: \(\gamma_{ct} = \prod_{m=1}^{t} \alpha_{cm}\), \(\Gamma_c = \gamma_{cQ}\), \(M^{\text{intra}}_{cts} = \gamma_{ct}/\gamma_{cs}\) (\(s \le t\)).</li>
+        <li><strong>Generalized Einstein rule:</strong> indices on the left are <em>free</em> (never summed); indices appearing only on the right are <em>summed</em> (1-to-1 with <code>torch.einsum</code>).</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note" style="margin-top:8px">Batch \(b\) and head \(h\) (\(H=32\)) are suppressed until Showdown 4. Colors below: \(\iF{c, t, d}\) free index, \(\iS{s, k, k'}\) summed index, \(\iP{\alpha, \beta}\) decay / overwrite gate.</p>
+</section>
+
+<!-- ============================================================ SHOWDOWN 1 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 1</span><h2>Additive Memory vs. Selective Overwrite (The Delta Rule)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p><strong>Mamba-2 (Topic 04)</strong> decays the entire state uniformly by \(\alpha_i\) and <em>adds</em> the new key-value pair:</p>
+      \[ S_i = \alpha_i S_{i-1} + k_i v_i^\top \]
+      <p><strong>Gated DeltaNet</strong> adds a rank-1 projection \((I - \beta_i k_i k_i^\top)\) to erase the old value along \(k_i\) before writing \(v_i\):</p>
+      \[ S_i = \alpha_i\big(I - \beta_i k_i k_i^\top\big)S_{i-1} + \beta_i k_i v_i^\top \]
+      <div class="ops"><b>Operations</b>rank-1 Householder-like update, identity matrix \(I\), transpose</div>
+    </div>
+    <div class="cell">
+      <p>Suppose \(S_{0,kd} = k_{1,k} v_{\text{old},d} + k_{2,k} v_{\text{other},d}\) stores two orthogonal unit keys (\(k_1 \cdot k_2 = 0\)). Now update key \(k_1 \mapsto v_{\text{new}}\):</p>
+      <p><strong>Mamba-2 readout:</strong></p>
+      \[ k_{1,k} S^{\text{add}}_{kd} = \iP{\alpha}\,v_{\text{old},d} + v_{\text{new},d}, \qquad k_{2,k} S^{\text{add}}_{kd} = \iP{\alpha}\,v_{\text{other},d} \]
+      <p><strong>Gated DeltaNet readout:</strong></p>
+      \[ k_{1,k} S^{\text{delta}}_{kd} = \alpha(1 - \iP{\beta})\,v_{\text{old},d} + \iP{\beta}\,v_{\text{new},d}, \qquad k_{2,k} S^{\text{delta}}_{kd} = \alpha\,v_{\text{other},d} \]
+      <div class="ops"><b>Operations</b>one dot product along \(k\) (verified in <code>verify_gated_deltanet.py</code>)</div>
+    </div>
+  </div>
+  <div class="rule">
+    <b>Two orthogonal knobs instead of one.</b>
+    With Mamba-2, the only way to erase \(v_{\text{old}}\) is to shrink \(\alpha \to 0\)—which simultaneously destroys the unrelated memory \(v_{\text{other}}\).
+    In Gated DeltaNet, <strong>\(\alpha\)</strong> controls global forgetting (flushing old topics), while <strong>\(\beta\)</strong> controls <em>surgical overwrite along \(k_1\) alone</em>: setting \(\alpha = 1,\ \beta = 1\) yields exact \(v_{\text{new}}\) on \(k_1\) and leaves \(v_{\text{other}}\) 100% intact on \(k_2\).
+  </div>
+  <details>
+    <summary>Step-by-step readout derivation: why \(k_1\) and \(k_2\) separate cleanly</summary>
+    <div class="dbody">
+      <p>Since \(k_1, k_2\) are orthogonal unit vectors, \(k_{1,\iS{k}} k_{1,\iS{k}} = k_{2,\iS{k}} k_{2,\iS{k}} = 1\) and \(k_{1,\iS{k}} k_{2,\iS{k}} = 0\). Reading a key from memory \(S_{kd}\) means querying with \(Q_k = k_{1,k}\) (or \(k_{2,k}\)) and contracting along \(k\):</p>
+      <p><strong>1. Mamba-2 (additive):</strong> substituting \(S_{0,kd} = k_{1,k} v_{\text{old},d} + k_{2,k} v_{\text{other},d}\) into \(S^{\text{add}}_{kd} = \alpha S_{0,kd} + k_{1,k} v_{\text{new},d}\) and grouping by key gives:</p>
+      \[ S^{\text{add}}_{kd} = k_{1,k}\big(\iP{\alpha}\,v_{\text{old},d} + v_{\text{new},d}\big) + k_{2,k}\big(\iP{\alpha}\,v_{\text{other},d}\big) \]
+      <p>Contracting with \(k_{1,k}\) zeroes out the \(k_2\) term and yields \(\alpha\,v_{\text{old},d} + v_{\text{new},d}\); contracting with \(k_{2,k}\) zeroes out the \(k_1\) term and yields \(\alpha\,v_{\text{other},d}\).</p>
+      <p><strong>2. Gated DeltaNet (selective erase):</strong> the extra erase term \(-\alpha\beta\,k_{1,k}\big(k_{1,\iS{k'}} S_{0,\iS{k'}d}\big)\) first reads \(k_{1,\iS{k'}} S_{0,\iS{k'}d} = v_{\text{old},d}\) (leaving \(v_{\text{other},d}\) untouched), so:</p>
+      \[ S^{\text{delta}}_{kd} = k_{1,k}\big(\alpha(1 - \iP{\beta})\,v_{\text{old},d} + \iP{\beta}\,v_{\text{new},d}\big) + k_{2,k}\big(\alpha\,v_{\text{other},d}\big) \]
+      <p>Contracting with \(k_{1,k}\) and \(k_{2,k}\) immediately gives the two readouts above.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE WIDGET 1 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Interactive</span><h2>Try Overwriting a Key: Mamba-2 (Additive) vs. Gated DeltaNet</h2></div>
+  <div class="widget">
+    <div class="wtop" style="border-bottom:none">
+      <p class="note" style="margin-bottom:10px">Initial memory stores two orthogonal unit keys: <strong>\(k_1 \mapsto v_{\text{old}} = 10.0\)</strong> and <strong>\(k_2 \mapsto v_{\text{other}} = 8.0\)</strong>. A new token overwrites <strong>\(k_1 \mapsto v_{\text{new}} = 4.0\)</strong>. Vertical black tick marks show the ideal targets (\(4.0\) on \(k_1\), \(8.0\) on \(k_2\)).</p>
+      <div class="ctl" id="memPresets" style="margin-bottom:10px">
+        Presets:
+        <button data-a="1.0" data-b="1.0" class="active">Surgical overwrite (\(\alpha=1,\ \beta=1\))</button>
+        <button data-a="0.2" data-b="1.0">Aggressive forget (\(\alpha=0.2,\ \beta=1\))</button>
+        <button data-a="0.95" data-b="0.5">Soft blend (\(\alpha=0.95,\ \beta=0.5\))</button>
+        <button data-a="1.0" data-b="0.0">Skip write (\(\alpha=1,\ \beta=0\))</button>
+      </div>
+      <div class="ctl">
+        Global decay \(\alpha\)
+        <input type="range" id="alphaRange" min="0" max="100" step="5" value="100">
+        <b id="alphaVal">1.00</b>
+        <span class="sep"></span>
+        Write / erase gate \(\beta\)
+        <input type="range" id="betaRange" min="0" max="100" step="5" value="100">
+        <b id="betaVal">1.00</b>
+      </div>
+
+      <div class="simgrid">
+        <div class="simcard bad" id="cardAdd">
+          <h4>Mamba-2 (Additive) <span class="pill bad" id="badgeAdd">Contaminated</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>Read target key \(k_1\) (goal: 4.0)</span><strong id="addK1">14.00</strong></div>
+            <div class="bar"><div class="marker" style="left:25%"></div><i class="hot" id="barAddK1"></i></div>
+            <div class="simformula" id="formAddK1"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>Read unrelated key \(k_2\) (goal: 8.0)</span><strong id="addK2">8.00</strong></div>
+            <div class="bar"><div class="marker" style="left:50%"></div><i class="acc" id="barAddK2"></i></div>
+            <div class="simformula" id="formAddK2"></div>
+          </div>
+        </div>
+
+        <div class="simcard ok" id="cardDelta">
+          <h4>Gated DeltaNet (Delta Rule) <span class="pill ok" id="badgeDelta">Exact overwrite</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>Read target key \(k_1\) (goal: 4.0)</span><strong id="deltaK1">4.00</strong></div>
+            <div class="bar"><div class="marker" style="left:25%"></div><i class="ok" id="barDeltaK1"></i></div>
+            <div class="simformula" id="formDeltaK1"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>Read unrelated key \(k_2\) (goal: 8.0)</span><strong id="deltaK2">8.00</strong></div>
+            <div class="bar"><div class="marker" style="left:50%"></div><i class="ok" id="barDeltaK2"></i></div>
+            <div class="simformula" id="formDeltaK2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 2 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 2</span><h2>Why Non-Commutative Operators Break Scalar Decay — and the 1-Line Rewrite</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p><strong>Why Mamba-2's mask \(M_{ij}\) breaks:</strong> in Mamba-2, the state transition from \(i-1\) to \(i\) was a <em>scalar</em> \(\alpha_i\). Here it is a data-dependent \(D_k\times D_k\) matrix:</p>
+      \[ A_i = \alpha_i\big(I - \beta_i k_i k_i^\top\big), \qquad A_i A_{i-1} \neq A_{i-1} A_i \]
+      <p>Unrolling \(S_i\) creates an ordered matrix product between every pair \((i, j)\):</p>
+      \[ \prod_{m=j+1}^{i} \alpha_m\big(I - \beta_m k_m k_m^\top\big) \in \mathbb{R}^{D_k\times D_k} \]
+      <p>You can no longer collapse the product into a scalar \(L\times L\) mask \(M_{ij}\).</p>
+      <div class="ops"><b>Operations</b>non-commutative matrix products, Householder reflectors</div>
+    </div>
+    <div class="cell">
+      <p><strong>Do not multiply the \(A_m\)'s!</strong> Instead, expand \(\delta_{kk'}\) and factor out the shared index \(K_{ctk}\) in one line:</p>
+      \[ S_{ctkd} = \alpha_{ct}\big(\delta_{kk'} - \iP{\beta_{ct}} K_{ctk} K_{ctk'}\big)S_{c(t-1)k'd} + \iP{\beta_{ct}} K_{ctk} V_{ctd} \]
+      \[ = \alpha_{ct}\,S_{c(t-1)kd} + K_{ctk}\,\underbrace{\iP{\beta_{ct}}\big(V_{ctd} - \alpha_{ct} K_{ct\iS{k'}} S_{c(t-1)\iS{k'}d}\big)}_{\Delta V_{ctd}} \]
+      <p>The term \(V_{ctd} - \alpha_{ct} K_{ctk'} S_{c(t-1)k'd}\) is literally the <strong>prediction error (delta)</strong>: target value minus what the decayed state currently predicts for \(K_{ct}\).</p>
+      <div class="ops"><b>Operations</b>distribute \(\delta_{kk'}\), factor \(K_{ctk}\)</div>
+    </div>
+  </div>
+  <div class="rule">
+    <b>The transition on \(S\) is scalar again!</b>
+    Once we give the error-corrected write vector a name—\(\Delta V_{ctd}\)—the state recurrence \(S_{ctkd} = \alpha_{ct} S_{c(t-1)kd} + K_{ctk}\,\Delta V_{ctd}\) has the <strong>exact same scalar transition \(\alpha_{ct}\) as Mamba-2</strong>. The catch: \(\Delta V_{ctd}\) depends on \(S_{c(t-1)}\). Showdown 3 resolves that inside each chunk in 3 lines.
+  </div>
+  <details>
+    <summary>Online gradient-descent interpretation (fast-weight memory)</summary>
+    <div class="dbody">
+      <p>Define the associative-recall squared loss for the current token on the decayed state \(\tilde{S} = \alpha_i S_{i-1}\): \(\mathcal{L}_i(\tilde{S}) = \frac{1}{2}\big\|k_i^\top \tilde{S} - v_i^\top\big\|_2^2\). Its gradient with respect to \(\tilde{S}_{kd}\) is \(K_{ik}(K_{ik'}\tilde{S}_{k'd} - V_{id})\). Taking one gradient step of learning rate \(\beta_i\) yields:</p>
+      \[ S_{ikd} = \tilde{S}_{kd} - \beta_i K_{ik}\big(K_{ik'}\tilde{S}_{k'd} - V_{id}\big) = \alpha_i S_{(i-1)kd} + K_{ik}\,\beta_i\big(V_{id} - \alpha_i K_{ik'} S_{(i-1)k'd}\big) \]
+      <p>Gated DeltaNet is literally <strong>one step of test-time SGD per token</strong> (with weight decay \(\alpha_i\) and step size \(\beta_i\)) on the memory matrix \(S_{kd}\).</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 3 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 3</span><h2>The Chunkwise WY Representation in 3 Lines of Algebra</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>In numerical linear algebra, a product of \(Q\) Householder reflectors can be written in compact <em>WY form</em>:</p>
+      \[ \prod_{m=1}^{t} \big(I - \beta_m k_m k_m^\top\big) = I - W_t Y_t^\top \]
+      <p>Matrix papers prove recursive formulas for \(W^{[c]}\) and \(U^{[c]}\) across multiple lemmas, appending one row at a time with block-matrix inversion identities and gating factors inserted afterward.</p>
+      <div class="ops"><b>Operations</b>Householder WY lemmas, recursive block-matrix definitions</div>
+    </div>
+    <div class="cell">
+      <p><strong>Solve one tiny \(Q\times Q\) lower-triangular linear system per chunk (all \(N_c\) chunks in parallel):</strong></p>
+      \[ L^{\text{strict}}_{cts} = \iP{\beta_{ct}\tfrac{\gamma_{ct}}{\gamma_{cs}}}\,K_{ct\iS{k'}} K_{cs\iS{k'}} \;\;(s \lt t), \qquad T_{cts} = (I + L^{\text{strict}})^{-1}_{cts} \]
+      \[ U_{ctd} = T_{ct\iS{s}}\,\beta_{c\iS{s}} V_{c\iS{s}d}, \qquad W_{ctk'} = T_{ct\iS{s}}\,\beta_{c\iS{s}}\gamma_{c\iS{s}} K_{c\iS{s}k'} \]
+      \[ \Delta V_{ctd} = U_{ctd} - W_{ct\iS{k'}}\,S^{\text{prev}}_{c\iS{k'}d} \]
+      <div class="ops"><b>Operations</b>invert a \(64\times 64\) unit lower-triangular matrix \(T_{cts}\) (fits in SRAM)</div>
+    </div>
+  </div>
+  <div class="rule">
+    <b>The payoff: plug \(\Delta V_{ctd}\) directly into Topic 04's Mamba-2 SSD backbone.</b>
+    Once \(\Delta V_{ctd} = U_{ctd} - W_{ctk'} S^{\text{prev}}_{ck'd}\) is computed, the chunk-state scan and chunk output are <em>literally identical</em> to Mamba-2 SSD with \(V_{csd} \mapsto \Delta V_{csd}\)—zero new parallel framework required:
+    \[ S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \Big(\tfrac{\Gamma_c}{\gamma_{cs}} K_{csk}\Big)\Delta V_{csd}, \qquad O_{ctd} = \big(M^{\text{intra}}_{cts} Q_{ctk} K_{csk}\big)\Delta V_{csd} + \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd} \]
+  </div>
+  <details>
+    <summary>Complete 3-step proof: where \(L^{\text{strict}}\), \(U_{ctd}\), and \(W_{ctk'}\) come from (verified to \(1.55\times 10^{-15}\))</summary>
+    <div class="dbody">
+      <p><strong>1. Unroll scalar decay inside chunk \(c\).</strong> From Showdown 2, \(S_{ctkd} = \alpha_{ct} S_{c(t-1)kd} + K_{ctk}\,\Delta V_{ctd}\) has purely scalar decay \(\alpha_{ct}\), starting from \(S_{c0kd} \equiv S^{\text{prev}}_{ckd}\). To see the pattern, unroll the first few steps (suppressing \(c, k', d\)):</p>
+      <ul>
+        <li><strong>Concrete unroll (\(t = 3\)):</strong> \(S_1 = \alpha_1 S_0 + K_1 \Delta V_1\), so substituting \(S_1\) into \(S_2\) gives \(S_2 = \alpha_2 S_1 + K_2 \Delta V_2 = (\alpha_2\alpha_1)S_0 + \alpha_2 K_1 \Delta V_1 + K_2 \Delta V_2\). Multiplying both sides by \(\alpha_3\) (since Step 2 needs \(\alpha_t S_{t-1}\)) and rewriting prefix products with \(\gamma_t = \prod_{m=1}^{t}\alpha_m\) (so \(\frac{\gamma_t}{\gamma_s} = \prod_{m=s+1}^{t}\alpha_m\)):
+        \[ \alpha_3 S_2 = \underbrace{(\alpha_3\alpha_2\alpha_1)}_{\gamma_3} S_0 + \underbrace{(\alpha_3\alpha_2)}_{\gamma_3/\gamma_1} K_1 \Delta V_1 + \underbrace{\alpha_3}_{\gamma_3/\gamma_2} K_2 \Delta V_2 \]</li>
+        <li><strong>General closed form (any \(t\)):</strong>
+        \[ \alpha_{ct}\,S_{c(t-1)k'd} = \gamma_{ct}\,S^{\text{prev}}_{ck'd} + \sum_{s \lt t} \frac{\gamma_{ct}}{\gamma_{cs}}\,K_{csk'}\,\Delta V_{csd} \]</li>
+        <li><strong>Inductive check:</strong> <em>Base</em> \(t = 1\): \(\alpha_1 S_0 = \gamma_1 S^{\text{prev}}\) (empty sum for \(s \lt 1\)). <em>Step</em> \(t \to t+1\): given \(\alpha_t S_{t-1} = \gamma_t S^{\text{prev}} + \sum_{s \lt t}\frac{\gamma_t}{\gamma_s} K_s \Delta V_s\), add \(K_t \Delta V_t = \frac{\gamma_t}{\gamma_t} K_t \Delta V_t\) to get \(S_t = \gamma_t S^{\text{prev}} + \sum_{s \le t}\frac{\gamma_t}{\gamma_s} K_s \Delta V_s\); multiplying both sides by \(\alpha_{t+1}\) (with \(\alpha_{t+1}\gamma_t = \gamma_{t+1}\)) immediately yields the \(t+1\) identity.</li>
+      </ul>
+      <p><strong>2. Substitute into \(\Delta V_{ctd} = \beta_{ct}\big(V_{ctd} - \alpha_{ct} K_{ctk'} S_{c(t-1)k'd}\big)\):</strong></p>
+      \[ \Delta V_{ctd} = \beta_{ct} V_{ctd} - \beta_{ct}\gamma_{ct} K_{ctk'}\,S^{\text{prev}}_{ck'd} - \sum_{s \lt t} \underbrace{\Big(\beta_{ct}\frac{\gamma_{ct}}{\gamma_{cs}}\,K_{ctk'} K_{csk'}\Big)}_{L^{\text{strict}}_{cts}}\,\Delta V_{csd} \]
+      <p class="note">Here \(L^{\text{strict}}_{cts}\) is <em>strictly lower-triangular</em> (nonzero only for \(s \lt t\); zero on the diagonal \(s = t\) and above), measuring how earlier writes \(\Delta V_{csd}\) inside chunk \(c\) overlap with key \(K_{ct}\).</p>
+      <p><strong>3. Collect every \(\Delta V\) term on the left and invert \(I + L^{\text{strict}}\).</strong> Moving the sum to the left gives \(\Delta V_{ctd} + L^{\text{strict}}_{cts}\,\Delta V_{csd}\). Rewriting \(\Delta V_{ctd} = \delta_{ts}\,\Delta V_{csd}\) aligns both indices to \(s\) so we can factor out \(\Delta V_{csd}\) (the index-notation equivalent of \(X + L^{\text{strict}} X = (I + L^{\text{strict}}) X\)):</p>
+      \[ \big(\delta_{ts} + L^{\text{strict}}_{cts}\big)\,\Delta V_{csd} = \beta_{ct} V_{ctd} - \beta_{ct}\gamma_{ct} K_{ctk'}\,S^{\text{prev}}_{ck'd} \]
+      <p><strong>Why invert instead of forward-substituting row by row?</strong> Algebraically, this is a linear system \(A\,\Delta V = B\) with \(A = I + L^{\text{strict}}\), which couples each \(\Delta V_{ctd}\) to all earlier \(\Delta V_{csd}\) (\(s \lt t\)) in the chunk. Crucially, the RHS depends on the incoming chunk state \(S^{\text{prev}}_{ck'd}\)—which is unknown until the inter-chunk scan reaches chunk \(c\)—whereas \(I + L^{\text{strict}}\) depends <em>only</em> on tokens inside chunk \(c\). Multiplying both sides by \(T_{cts} = (I + L^{\text{strict}})^{-1}_{cts}\) distributes \(T\) over the two RHS terms, letting every chunk precompute \(U_{ctd} = T_{cts}\beta_{cs}V_{csd}\) and \(W_{ctk'} = T_{cts}\beta_{cs}\gamma_{cs}K_{csk'}\) <strong>in parallel across all \(N_c\) chunks before the scan starts</strong>. Once \(S^{\text{prev}}_{ck'd}\) arrives, all \(Q\) tokens of \(\Delta V_{ctd} = U_{ctd} - W_{ctk'} S^{\text{prev}}_{ck'd}\) resolve in a single Tensor-Core GEMM instead of \(Q\) serial row substitutions.</p>
+      <p><strong>Bridge to the left column's Householder WY form:</strong> substituting \(\Delta V_{csd} = U_{csd} - W_{csk'} S^{\text{prev}}_{ck'd}\) into the chunk-end state update (with \(\tilde{K}_{csk} = \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk}\)) gives:</p>
+      \[ S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \tilde{K}_{csk}\big(U_{csd} - W_{csk'} S^{\text{prev}}_{ck'd}\big) = \underbrace{\big(\Gamma_c \delta_{kk'} - \tilde{K}_{csk} W_{csk'}\big)}_{\text{gated } I - Y W^\top\text{ (WY form)}} S^{\text{prev}}_{ck'd} + \tilde{K}_{csk} U_{csd} \]
+      <p class="note">So \((T, W, U)\) recover the exact Compact WY product \(\prod_{m=1}^{Q}\alpha_{cm}(I - \beta_{cm}k_{cm}k_{cm}^\top)\)—without ever multiplying the Householder matrices explicitly.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Worked check for \(Q = 3\): write out the \(3\times 3\) unit lower-triangular matrix explicitly</summary>
+    <div class="dbody">
+      <p>For one chunk of \(Q = 3\) tokens (\(t = 1, 2, 3\)), suppressing the chunk index \(c\):</p>
+      \[ \begin{pmatrix}
+      1 & 0 & 0 \\
+      \beta_2 \alpha_2 (k_2 \cdot k_1) & 1 & 0 \\
+      \beta_3 \alpha_3 \alpha_2 (k_3 \cdot k_1) & \beta_3 \alpha_3 (k_3 \cdot k_2) & 1
+      \end{pmatrix}
+      \begin{pmatrix} \Delta V_1 \\ \Delta V_2 \\ \Delta V_3 \end{pmatrix}
+      =
+      \begin{pmatrix}
+      \beta_1 V_1 - \beta_1 \gamma_1 k_1^\top S^{\text{prev}} \\
+      \beta_2 V_2 - \beta_2 \gamma_2 k_2^\top S^{\text{prev}} \\
+      \beta_3 V_3 - \beta_3 \gamma_3 k_3^\top S^{\text{prev}}
+      \end{pmatrix} \]
+      <ul>
+        <li><strong>Row 1:</strong> \(\Delta V_1 = \beta_1(V_1 - \alpha_1 k_1^\top S^{\text{prev}})\).</li>
+        <li><strong>Row 2:</strong> \(\Delta V_2 = \beta_2\big(V_2 - \alpha_2 k_2^\top (\alpha_1 S^{\text{prev}} + k_1 \Delta V_1)\big) = \beta_2(V_2 - \alpha_2 k_2^\top S_1)\).</li>
+        <li><strong>Row 3:</strong> \(\Delta V_3 = \beta_3\big(V_3 - \alpha_3 k_3^\top (\alpha_2\alpha_1 S^{\text{prev}} + \alpha_2 k_1 \Delta V_1 + k_2 \Delta V_2)\big) = \beta_3(V_3 - \alpha_3 k_3^\top S_2)\).</li>
+      </ul>
+      <p class="note">Every diagonal entry is \(1\), so \(I + L^{\text{strict}}\) is <strong>always invertible</strong> (determinant \(= 1\)), regardless of \(\alpha, \beta,\) or key alignment.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE WIDGET 2 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Interactive</span><h2>How the WY Pipeline Restores Tensor-Core Chunking (\(Q = 64,\ D = 128\))</h2></div>
+  <div class="widget">
+    <div class="tabs" id="wyTabs">
+      <button data-tab="raw">1 · Raw Recurrence (Non-Commutative)</button>
+      <button data-tab="prep">2 · Parallel WY Prep (\(T, U, W\))</button>
+      <button data-tab="plug">3 · Plug \(\Delta V\) into Mamba-2 SSD</button>
+    </div>
+    <div class="wtop">
+      <div class="ctl" id="wyCtl"></div>
+      <div id="wyChain"></div>
+      <div class="legend">
+        <span><b style="color:#0969da">c, t, d, k'</b> free index</span>
+        <span><b style="color:#bc4c00">s, k, k'</b> summed index</span>
+        <span><b style="color:#cf222e">A, T, &beta;, &gamma;</b> operator / triangular inverse / gate</span>
+        <span><i style="border:2px dashed var(--ok)"></i>all \(N_c\) chunks parallel</span>
+        <span><i style="border:2px dashed var(--hot)"></i>non-commutative block</span>
+        <span><i style="border:2px solid var(--ok);background:var(--ok-bg)"></i>chunk state \(S^{\text{prev}}_{ckd}\)</span>
+      </div>
+    </div>
+    <div class="winfo info" id="wyInfo"></div>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 4 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Showdown 4</span><h2>Drop-in Reuse, Stability, and Constant \(O(1)\) Decode State</h2></div>
+  <div class="memblock" style="margin-top:0">
+    <h3>4.1 · Mamba-2 (SSD) vs. Gated DeltaNet side by side</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Component</th><th>Mamba-2 (SSD) · Topic 04</th><th>Gated DeltaNet (WY) · Topic 05</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Token state update</strong></td>
+            <td>\(S_{ikd} = \alpha_i S_{(i-1)kd} + K_{ik} V_{id}\)</td>
+            <td>\(S_{ikd} = \alpha_i S_{(i-1)kd} + K_{ik}\,\Delta V_{id}\)</td>
+          </tr>
+          <tr>
+            <td><strong>Per-chunk prep (parallel)</strong></td>
+            <td>None (use \(V_{csd}\) directly)</td>
+            <td>\(T_{cts} = (I + L^{\text{strict}})^{-1}_{cts}\), form \(U_{ctd},\, W_{ctk'}\)</td>
+          </tr>
+          <tr>
+            <td><strong>Inter-chunk scan (\(N_c\) steps)</strong></td>
+            <td>\(S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk} V_{csd}\)</td>
+            <td>\(\Delta V_{ctd} = U_{ctd} - W_{ctk'} S^{\text{prev}}_{ck'd}\), same scan with \(\Delta V_{csd}\)</td>
+          </tr>
+          <tr>
+            <td><strong>Chunk output (parallel)</strong></td>
+            <td>\((M^{\text{intra}}_{cts} Q_{ctk} K_{csk}) V_{csd} + \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\)</td>
+            <td>Exact same equation with \(V_{csd} \mapsto \Delta V_{csd}\)</td>
+          </tr>
+          <tr>
+            <td><strong>Decode state cache (60L, \(H=32\))</strong></td>
+            <td>\(S_{hkd}\) (no \(j\)): <strong>62.9 MB</strong> BF16 (125.8 MB FP32)</td>
+            <td>\(S_{hkd}\) (no \(j\)): <strong>62.9 MB</strong> BF16 (125.8 MB FP32)</td>
+          </tr>
+          <tr>
+            <td><strong>Key memory behavior</strong></td>
+            <td>Additive + uniform decay \(\alpha_i\)</td>
+            <td>Selective key overwrite (\(\beta_i\)) + decay (\(\alpha_i\))</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <details>
+    <summary>Why must keys be L2-normalized? (eigenvalue stability check)</summary>
+    <div class="dbody">
+      <p>For any unit-norm vector \(\|k\|_2 = 1\), the symmetric matrix \(I - \beta k k^\top\) has exactly two eigenvalues:</p>
+      <ul>
+        <li><strong>\(\lambda = 1 - \beta\)</strong> along direction \(k\) (multiplicity \(1\));</li>
+        <li><strong>\(\lambda = 1\)</strong> on the entire \((D_k - 1)\)-dimensional orthogonal subspace \(k^\perp\).</li>
+      </ul>
+      <p>So for \(\beta \in [0, 1]\), every eigenvalue lies in \([0, 1]\) (non-expansive), and even for \(\beta \in (1, 2)\) (true negative reflection, used in some generalized DeltaNet variants), eigenvalues stay in \((-1, 1]\). If \(k\) were <em>unnormalized</em>, the eigenvalue along \(k\) would be \(1 - \beta \|k\|_2^2\), which could explode exponentially over long sequences. Verified in <code>verify_gated_deltanet.py</code>.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Production note: hybrid architectures (Qwen3-Next, Kimi Linear) &amp; compute cost</summary>
+    <div class="dbody">
+      <ul>
+        <li><strong>Exact FLOP cost per chunk (\(Q = 64, D = 128\), 1 head):</strong> Mamba-2 SSD runs \(4Q^2 D + 4QD^2 = 6.29\text{ MFLOPs/chunk}\). Inverting the \(64\times 64\) matrix \(I + L^{\text{strict}}\) adds only \(\frac{2}{3}Q^3 \approx 0.17\text{ MFLOPs}\) (<strong>2.8%</strong>). Including the lower-triangular solves for \(U, W\), forming \(L^{\text{strict}}\), and subtracting \(W S^{\text{prev}}\), total complexity stays strictly \(O(LQD + LD^2)\)—still hundreds of times cheaper than quadratic attention at long context.</li>
+        <li><strong>Why 3:1 hybrid layers still matter:</strong> selective overwrite dramatically improves associative recall and state tracking over pure Mamba-2, yet \(S_{hkd}\) is still a fixed \(128\times 128\) matrix per head. Frontier long-context models (such as Qwen3-Next and Kimi Linear) pair <strong>3 Gated DeltaNet layers</strong> with <strong>1 full or MLA attention layer</strong> to combine constant-state throughput with lossless verbatim retrieval.</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="memblock">
+    <h3>4.2 · 1-to-1 <code>torch.einsum</code> reference</h3>
+    <p class="note">
+      <code>L_strict = einsum("bhct,bhcts,bhctk,bhcsk-&gt;bhcts", b_c, M_strict, K_c, K_c)</code><br>
+      <code>U = einsum("bhcts,bhcs,bhcsd-&gt;bhctd", T, b_c, V_c)</code> · <code>W = einsum("bhcts,bhcs,bhcs,bhcsk-&gt;bhctk", T, b_c, gamma, K_c)</code><br>
+      <code>dV_c = U[:, :, c] - einsum("bhtk,bhkd-&gt;bhtd", W[:, :, c], state)</code>
+    </p>
+    <p class="note" style="margin-top:6px">Full float64 verification against the raw non-commutative matrix recurrence (max err \(1.55\times 10^{-15}\)): <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/gated_deltanet/verify_gated_deltanet.py" target="_blank" rel="noopener">verify_gated_deltanet.py</a>.</p>
+  </div>
+</section>
+
+<!-- ============================================================ SUMMARY -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Summary</span><h2>Results Side by Side</h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Concept</th><th>Matrix calculus</th><th>Einstein Notation Tensor Calculus</th><th>What the indices say</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Selective overwrite</td>
+          <td>\(S_i = \alpha_i(I - \beta_i k_i k_i^\top)S_{i-1} + \beta_i k_i v_i^\top\)</td>
+          <td>\(k_{1,k} S_{kd} = \alpha(1-\beta)v_{\text{old},d} + \beta v_{\text{new},d}\)</td>
+          <td>\(\beta\) erases along \(k_1\) alone; \(k_2^\perp\) untouched</td>
+        </tr>
+        <tr>
+          <td>1-line rewrite</td>
+          <td>Non-commutative product \(\prod A_m\)</td>
+          <td>\(S_{ctkd} = \alpha_{ct} S_{c(t-1)kd} + K_{ctk}\,\Delta V_{ctd}\)</td>
+          <td>Factor \(K_{ctk}\) so transition on \(S\) is scalar again</td>
+        </tr>
+        <tr>
+          <td>WY triangular system</td>
+          <td>Householder lemmas \(I - W_t Y_t^\top\)</td>
+          <td>\((\delta_{ts} + L^{\text{strict}}_{cts})\Delta V_{csd} = \beta_{ct}(V_{ctd} - \gamma_{ct} K_{ctk'} S^{\text{prev}}_{ck'd})\)</td>
+          <td>Invert \(64\times 64\) \(I + L^{\text{strict}}\) in parallel per chunk</td>
+        </tr>
+        <tr>
+          <td>Chunkwise reuse</td>
+          <td>Block WY update \((\Gamma_c I - \tilde{K}^\top W) S^{\text{prev}} + \tilde{K}^\top U\)</td>
+          <td>\(\Delta V_{ctd} = U_{ctd} - W_{ctk'} S^{\text{prev}}_{ck'd}\)</td>
+          <td>Substitute \(V_{csd} \mapsto \Delta V_{csd}\) into Mamba-2 SSD</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="memblock">
+    <h3>The series so far</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Topic</th><th>What Einstein notation made obvious</th></tr></thead>
+        <tbody>
+          <tr><td><a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a></td><td>Foundations: 3 rules, Kronecker delta backprop, and associativity.</td></tr>
+          <tr><td><a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a></td><td>Backward math: \(D_i = O_{id}\bar{O}_{id}\) is one step of associativity.</td></tr>
+          <tr><td><a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a></td><td>Kernel design: free index = owner, summed index = sweep direction.</td></tr>
+          <tr><td><a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a></td><td>Architecture design: drop \(h\) from the cache; Decoupled RoPE follows from the indices.</td></tr>
+          <tr><td><a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2 (SSD)</a></td><td>Sequence duality: move parentheses for SSD; split \(i \to (c, t)\) for GEMMs; drop \(j\) for \(O(1)\) state.</td></tr>
+          <tr><td><strong>05 · Gated DeltaNet</strong></td><td>Selective overwrite: factor \(K_{ctk}\) and invert a \(64\times 64\) triangular matrix to reuse Mamba-2 SSD.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Index convention: <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/tensor-index-convention/SKILL.md" target="_blank" rel="noopener">tensor-index-convention</a> · Numerical check: <a href="https://github.com/YixuanTan/tensor-calculus-einstein-notation-4-ai-research/blob/main/gated_deltanet/verify_gated_deltanet.py" target="_blank" rel="noopener">verify_gated_deltanet.py</a>
+</footer>
+
+</div>
+
+<!-- ============================================================ WIDGET 2 TEMPLATES -->
+<template id="wy-chain-raw">
+  <div class="chain">
+    <div class="grp blocked"><span class="glabel">non-commutative \(D_k\times D_k\) chain: \(A_i A_{i-1} \neq A_{i-1} A_i\) ✗</span>
+      <div class="chip rot">\(A_{i,\,\iF{k}\iS{k_1}}\)</div>
+      <div class="link"><span>\(\iS{k_1}\)</span></div>
+      <div class="chip rot">\(A_{i-1,\,\iS{k_1}\iS{k_2}}\)</div>
+      <div class="link"><span>\(\cdots\)</span></div>
+      <div class="chip rot">\(A_{j+1,\,\iS{k_m}\iS{k'}}\)</div>
+    </div>
+    <div class="link"><span>\(\iS{k'}\)</span></div>
+    <div class="chip">\(K_{j\iS{k'}}\,V_{j\iF{d}}\)</div>
+  </div>
+</template>
+<template id="wy-info-raw">
+  <h3>1 · Raw matrix unrolling: no scalar mask \(M_{ij}\)</h3>
+  <div class="eqbox">\[ A_{m,\,kk'} = \alpha_m\big(\delta_{kk'} - \beta_m K_{mk} K_{mk'}\big), \qquad A_i A_{i-1} \neq A_{i-1} A_i \]</div>
+  <p>Each step applies a different rank-1 projection. Unlike Mamba-2's scalar \(\alpha_m\), multiplying transition matrices explicitly between every pair \((i, j)\) would produce a dense \(D_k\times D_k\) matrix per pair—completely breaking naive chunking.</p>
+  <div class="stats">
+    <div class="stat bad"><span>Pairwise operator</span><b>\(D_k \times D_k\) matrix</b><em>16,384 numbers per \((i, j)\) pair instead of 1 scalar</em></div>
+    <div class="stat bad"><span>Serial token steps</span><b>\(L\) steps</b><em>cannot batch directly into Tensor-Core GEMMs</em></div>
+  </div>
+</template>
+
+<template id="wy-chain-prep">
+  <div class="crow">
+    <span class="rl">values · \(U_{ctd}\)</span>
+    <div class="chain">
+      <div class="grp mergeable has-tag"><span class="glabel">parallel across all \(N_c\) chunks ✓</span>
+        <div class="chip rot">\(T_{\iF{c}\iF{t}\iS{s}}\)<span class="tag muted">\(64\times 64\) tri-inv</span></div>
+        <div class="link"><span>\(\iS{s}\)</span></div>
+        <div class="chip">\(\iP{\beta_{c\iS{s}}}\,V_{\iF{c}\iS{s}\iF{d}}\)</div>
+      </div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">keys · \(W_{ctk'}\)</span>
+    <div class="chain">
+      <div class="grp mergeable has-tag"><span class="glabel">parallel across all \(N_c\) chunks ✓</span>
+        <div class="chip rot">\(T_{\iF{c}\iF{t}\iS{s}}\)<span class="tag muted">same \(T\) reused</span></div>
+        <div class="link"><span>\(\iS{s}\)</span></div>
+        <div class="chip">\(\iP{\beta_{c\iS{s}}\gamma_{c\iS{s}}}\,K_{\iF{c}\iS{s}\iF{k'}}\)</div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="wy-info-prep">
+  <h3>2 · Parallel WY preparation: independent of \(S^{\text{prev}}\)</h3>
+  <div class="eqbox">\[ L^{\text{strict}}_{cts} = \beta_{ct}\tfrac{\gamma_{ct}}{\gamma_{cs}}\,K_{ctk'}K_{csk'} \;\;(s \lt t), \qquad T_{cts} = (I + L^{\text{strict}})^{-1}_{cts} \]</div>
+  <p>Because \(I + L^{\text{strict}}\) depends only on tokens inside chunk \(c\), every chunk computes \(T_{cts}\), \(U_{ctd}\), and \(W_{ctk'}\) simultaneously in SRAM before the cross-chunk state scan even begins.</p>
+  <div class="stats">
+    <div class="stat ok"><span>\(64\times 64\) triangular inverse cost</span><b>0.17 MFLOPs / chunk</b><em>\(\frac{2}{3}Q^3\): only 2.8% of Mamba-2's 6.29M FLOPs/chunk</em></div>
+    <div class="stat ok"><span>Always invertible?</span><b>\(\det = 1\)</b><em>unit lower-triangular for all \(\alpha, \beta, K\)</em></div>
+  </div>
+</template>
+
+<template id="wy-chain-plug">
+  <div class="crow">
+    <span class="rl">delta write · \(\Delta V\)</span>
+    <div class="chain">
+      <div class="chip">\(U_{\iF{c}\iF{t}\iF{d}}\)</div>
+      <div class="link"><span>\(-\)</span></div>
+      <div class="chip">\(W_{\iF{c}\iF{t}\iS{k'}}\)</div>
+      <div class="link"><span>\(\iS{k'}\)</span></div>
+      <div class="chip cache">\(S^{\text{prev}}_{\iF{c}\iS{k'}\iF{d}}\)<span class="tag">short scan · \(N_c\) steps</span></div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">SSD backbone</span>
+    <div class="chain">
+      <div class="grp mergeable"><span class="glabel">Topic 04 Mamba-2 SSD unchanged ✓</span>
+        <div class="chip rot">\(M^{\text{intra}}_{\iF{c}\iF{t}\iS{s}}\)</div>
+        <div class="link"><span>\(\iF{t},\iS{s}\)</span></div>
+        <div class="chip">\(Q_{\iF{c}\iF{t}\iS{k}}\)</div>
+        <div class="link"><span>\(\iS{k}\)</span></div>
+        <div class="chip">\(K_{\iF{c}\iS{s}\iS{k}}\)</div>
+      </div>
+      <div class="link"><span>\(\iS{s}\)</span></div>
+      <div class="chip cache">\(\Delta V_{\iF{c}\iS{s}\iF{d}}\)<span class="tag">replaces \(V_{csd}\)</span></div>
+    </div>
+  </div>
+</template>
+<template id="wy-info-plug">
+  <h3>3 · Drop \(\Delta V_{ctd}\) straight into Topic 04's Mamba-2 SSD backbone</h3>
+  <div class="eqbox">\[ \Delta V_{ctd} = U_{ctd} - W_{ctk'} S^{\text{prev}}_{ck'd} \quad\Longrightarrow\quad S^{\text{prev}}_{(c+1)kd} = \Gamma_c S^{\text{prev}}_{ckd} + \tfrac{\Gamma_c}{\gamma_{cs}} K_{csk}\,\Delta V_{csd} \]</div>
+  <p>Once the \(N_c\)-step scan produces \(S^{\text{prev}}_{ckd}\) and \(\Delta V_{ctd}\), the entire parallel output \(O_{ctd} = (M^{\text{intra}}_{cts} Q_{ctk} K_{csk})\Delta V_{csd} + \gamma_{ct} Q_{ctk} S^{\text{prev}}_{ckd}\) is identical to Mamba-2 SSD.</p>
+  <div class="stats">
+    <div class="stat ok"><span>Max error vs. raw recurrence</span><b>1.55 × 10⁻¹⁵</b><em>exact algebraic identity in float64</em></div>
+    <div class="stat ok"><span>Serial scan depth (\(L=64\text{K}, Q=64\))</span><b>1,024 steps</b><em>64× shorter than token recurrence</em></div>
+  </div>
+</template>
+
+<script>
+  function setAll(open){ document.querySelectorAll('details').forEach(d => d.open = open); }
+  function typeset(el){ if (window.renderMathInElement) renderMathInElement(el, window.KOPTS); }
+  function fill(el, id){ el.innerHTML = document.getElementById(id).innerHTML; }
+
+  /* ---------- Widget 1: Selective Overwrite Simulator ---------- */
+  (function(){
+    const V_OLD = 10.0, V_NEW = 4.0, V_OTHER = 8.0, SCALE_MAX = 16.0;
+    const aRange = document.getElementById('alphaRange');
+    const bRange = document.getElementById('betaRange');
+    const presets = document.getElementById('memPresets');
+
+    function syncPresetButtons(a, b){
+      presets.querySelectorAll('button').forEach(btn => {
+        const ba = parseFloat(btn.dataset.a), bb = parseFloat(btn.dataset.b);
+        btn.classList.toggle('active', Math.abs(ba - a) < 1e-6 && Math.abs(bb - b) < 1e-6);
+      });
+    }
+
+    function update(){
+      const a = (+aRange.value) / 100;
+      const b = (+bRange.value) / 100;
+      document.getElementById('alphaVal').textContent = a.toFixed(2);
+      document.getElementById('betaVal').textContent = b.toFixed(2);
+      syncPresetButtons(a, b);
+
+      /* Mamba-2 additive: k1 -> a*v_old + v_new, k2 -> a*v_other */
+      const add1 = a * V_OLD + V_NEW;
+      const add2 = a * V_OTHER;
+      const addErr1 = Math.abs(add1 - V_NEW);
+      const addErr2 = Math.abs(add2 - V_OTHER);
+
+      document.getElementById('addK1').textContent = add1.toFixed(2);
+      document.getElementById('addK2').textContent = add2.toFixed(2);
+      document.getElementById('barAddK1').style.width = Math.min(100, 100 * add1 / SCALE_MAX) + '%';
+      document.getElementById('barAddK2').style.width = Math.min(100, 100 * add2 / SCALE_MAX) + '%';
+      document.getElementById('formAddK1').textContent = `${a.toFixed(2)}×10.0 + 4.0 = ${add1.toFixed(2)} (residual +${(a * V_OLD).toFixed(2)})`;
+      document.getElementById('formAddK2').textContent = `${a.toFixed(2)}×8.0 = ${add2.toFixed(2)} (${Math.round(a * 100)}% retained)`;
+
+      const badgeAdd = document.getElementById('badgeAdd');
+      const cardAdd = document.getElementById('cardAdd');
+      if (addErr1 > 2.5) {
+        badgeAdd.className = 'pill bad'; badgeAdd.textContent = 'k₁ contaminated';
+        cardAdd.className = 'simcard bad';
+        document.getElementById('barAddK1').className = 'hot';
+        document.getElementById('barAddK2').className = addErr2 > 2 ? 'hot' : 'acc';
+      } else if (addErr2 > 2.5) {
+        badgeAdd.className = 'pill bad'; badgeAdd.textContent = 'k₂ wiped out';
+        cardAdd.className = 'simcard bad';
+        document.getElementById('barAddK1').className = 'acc';
+        document.getElementById('barAddK2').className = 'hot';
+      } else {
+        badgeAdd.className = 'pill'; badgeAdd.textContent = 'Trade-off';
+        cardAdd.className = 'simcard';
+      }
+
+      /* Gated DeltaNet: k1 -> a*(1-b)*v_old + b*v_new, k2 -> a*v_other */
+      const keepOld = a * (1 - b);
+      const d1 = keepOld * V_OLD + b * V_NEW;
+      const d2 = a * V_OTHER;
+      const dErr1 = Math.abs(d1 - V_NEW);
+      const dErr2 = Math.abs(d2 - V_OTHER);
+
+      document.getElementById('deltaK1').textContent = d1.toFixed(2);
+      document.getElementById('deltaK2').textContent = d2.toFixed(2);
+      document.getElementById('barDeltaK1').style.width = Math.min(100, 100 * d1 / SCALE_MAX) + '%';
+      document.getElementById('barDeltaK2').style.width = Math.min(100, 100 * d2 / SCALE_MAX) + '%';
+      document.getElementById('formDeltaK1').textContent = `${keepOld.toFixed(2)}×10.0 + ${b.toFixed(2)}×4.0 = ${d1.toFixed(2)}`;
+      document.getElementById('formDeltaK2').textContent = `${a.toFixed(2)}×8.0 = ${d2.toFixed(2)} (${Math.round(a * 100)}% retained)`;
+
+      const badgeDelta = document.getElementById('badgeDelta');
+      const cardDelta = document.getElementById('cardDelta');
+      const barD1 = document.getElementById('barDeltaK1');
+      const barD2 = document.getElementById('barDeltaK2');
+      if (dErr1 < 0.05 && dErr2 < 0.5) {
+        badgeDelta.className = 'pill ok'; badgeDelta.textContent = 'Exact overwrite';
+        cardDelta.className = 'simcard ok';
+        barD1.className = 'ok'; barD2.className = 'ok';
+      } else if (dErr1 < 0.05) {
+        badgeDelta.className = 'pill'; badgeDelta.textContent = 'Exact k₁ · global decay';
+        cardDelta.className = 'simcard';
+        barD1.className = 'ok'; barD2.className = dErr2 > 2.5 ? 'hot' : 'acc';
+      } else if (b === 0) {
+        badgeDelta.className = 'pill'; badgeDelta.textContent = 'Write skipped';
+        cardDelta.className = 'simcard';
+        barD1.className = 'acc'; barD2.className = dErr2 > 2.5 ? 'hot' : 'ok';
+      } else {
+        badgeDelta.className = 'pill'; badgeDelta.textContent = 'Smooth interpolation';
+        cardDelta.className = 'simcard';
+        barD1.className = 'acc'; barD2.className = dErr2 > 2.5 ? 'hot' : 'ok';
+      }
+    }
+
+    presets.addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      aRange.value = String(Math.round(parseFloat(btn.dataset.a) * 100));
+      bRange.value = String(Math.round(parseFloat(btn.dataset.b) * 100));
+      update();
+    });
+    aRange.addEventListener('input', update);
+    bRange.addEventListener('input', update);
+    update();
+  })();
+
+  /* ---------- Widget 2: WY Pipeline Tabs ---------- */
+  (function(){
+    const tabs = document.getElementById('wyTabs');
+    const ctl = document.getElementById('wyCtl');
+    const chain = document.getElementById('wyChain');
+    const info = document.getElementById('wyInfo');
+    const hints = {
+      raw: 'Direct unrolling produces a non-commutative D_k x D_k product per (i, j) pair.',
+      prep: 'Solve one independent 64 x 64 unit lower-triangular system per chunk in parallel.',
+      plug: 'Compute dV = U - W S_prev during the short N_c-step scan, then reuse Mamba-2 SSD.'
+    };
+    let active = 'plug';
+
+    function render(){
+      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === active));
+      ctl.textContent = hints[active];
+      fill(chain, 'wy-chain-' + active);
+      fill(info, 'wy-info-' + active);
+      typeset(chain); typeset(info);
+    }
+
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      active = b.dataset.tab; render();
+    });
+    render();
+  })();
+</script>
+</body>
+</html>
