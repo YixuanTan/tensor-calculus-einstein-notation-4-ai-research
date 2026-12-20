@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muon, Shampoo &amp; K-FAC · Matrix Calculus vs. Einstein Notation Tensor Calculus</title>
+<script>
+  /* KaTeX options shared by the page and the interactive widgets.
+     \iF = free index (blue), \iS = summed index (orange), \iP = curvature / preconditioner / polar map (red). */
+  window.KOPTS = {
+    delimiters: [{left:'\\[', right:'\\]', display:true}, {left:'\\(', right:'\\)', display:false}],
+    throwOnError: false,
+    macros: {
+      "\\iF": "{\\color{##0969da}{#1}}",
+      "\\iS": "{\\color{##bc4c00}{#1}}",
+      "\\iP": "{\\color{##cf222e}{#1}}"
+    }
+  };
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, window.KOPTS);"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text:#1f2328; --muted:#656d76; --faint:#8c959f;
+    --line:#d8dee4; --line-soft:#eaeef2; --panel:#f6f8fa; --accent:#0969da;
+    --ok:#1a7f37; --ok-bg:#dafbe1; --hot:#cf222e; --hot-bg:#ffebe9; --sum:#bc4c00;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#fff;color:var(--text);line-height:1.55;font-size:15px}
+  .wrap{max-width:1320px;margin:0 auto;padding:40px 32px 64px}
+
+  /* Top topic navigation */
+  .topnav{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .topnav a{font-size:13px;font-weight:500;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 12px;transition:all .15s}
+  .topnav a:hover{border-color:var(--accent);color:var(--accent)}
+  .topnav a.active{background:var(--panel);color:var(--text);border-color:var(--text);font-weight:600}
+
+  /* Header */
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+  header h1{font-size:25px;font-weight:700;letter-spacing:-.015em}
+  header p{color:var(--muted);margin-top:6px;font-size:14px;max-width:880px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .controls button{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+  .controls button:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* Sticky column titles */
+  .colhead{position:sticky;top:0;z-index:5;background:#fff;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:28px}
+  .colhead div{padding:14px 20px;font-weight:600;font-size:14px;letter-spacing:.01em}
+  .colhead div > span{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .colhead div:first-child{border-right:1px solid var(--line)}
+
+  /* Step section */
+  section.step{margin-bottom:36px}
+  .step-title{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .step-num{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 8px;white-space:nowrap}
+  .step-title h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .cell{padding:16px 20px;min-width:0}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell p{margin:6px 0}
+  .cell ul{margin:4px 0 4px 18px}
+  .cell li{margin:3px 0}
+  .ops{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .ops b{font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin-right:6px}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:.6em 0}
+  .note{color:var(--muted);font-size:13px}
+  .bad{color:var(--hot)}
+  .good{color:var(--ok)}
+  code{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:var(--panel);border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+  th .katex,.crow .rl .katex{text-transform:none}
+
+  .rule{margin-top:12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px 16px;background:#fff;font-size:14.5px}
+  .rule b{font-weight:600}
+
+  /* Expandable panels */
+  details{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  details > summary{list-style:none;cursor:pointer;padding:10px 16px;font-size:13.5px;font-weight:500;color:var(--accent);user-select:none}
+  details > summary::-webkit-details-marker{display:none}
+  details > summary::before{content:'▸';display:inline-block;width:16px;transition:transform .15s}
+  details[open] > summary::before{transform:rotate(90deg)}
+  details[open] > summary{border-bottom:1px solid var(--line)}
+  details.faq{border-left:3px solid var(--accent)}
+  details.faq > summary{background:#f8fbff}
+  .dbody{padding:12px 20px 14px;font-size:14px}
+  .dbody p{margin:6px 0}
+  .dbody ul{margin:4px 0 4px 18px}
+  .dbody li{margin:4px 0}
+
+  /* Two-column sub-steps inside details */
+  .sub{display:grid;grid-template-columns:180px 1fr;gap:8px 16px;align-items:baseline;margin:6px 0}
+  .sub .sl{font-size:12.5px;font-weight:600;color:var(--muted)}
+  .sub .sr{min-width:0}
+
+  /* Tables */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid var(--line-soft);padding:10px 14px;text-align:left;vertical-align:middle}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:var(--panel);border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:none}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:hidden;overflow-x:auto}
+  tr.total td{background:var(--ok-bg);font-weight:600}
+  .memblock{margin-top:20px}
+  .memblock h3{font-size:15px;font-weight:600;margin-bottom:8px}
+
+  /* ---------- Interactive widgets ---------- */
+  .widget{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .tabs button{font:inherit;font-size:13.5px;font-weight:500;color:var(--muted);background:transparent;border:none;border-right:1px solid var(--line);padding:11px 18px;cursor:pointer}
+  .tabs button.active{background:#fff;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+  .tabs button:hover{color:var(--accent)}
+  .wtop{padding:18px 24px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .winfo{padding:18px 24px}
+  .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);min-height:30px}
+  .ctl button{font:inherit;font-size:12.5px;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+  .ctl button:hover{border-color:var(--accent);color:var(--accent)}
+  .ctl button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ctl .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .ctl b{color:var(--text);font-family:'JetBrains Mono',monospace;min-width:44px}
+  input[type=range]{accent-color:var(--accent);width:160px}
+
+  /* Simulator grid & charts */
+  .simgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+  .simcard{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff}
+  .simcard.ok{border-color:var(--ok);background:rgba(26,127,55,.03)}
+  .simcard.bad{border-color:var(--hot);background:rgba(207,34,46,.03)}
+  .simcard h4{font-size:14px;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .simrow{margin:10px 0 4px}
+  .simmeta{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:4px;gap:8px}
+  .simmeta strong{color:var(--text);font-family:'JetBrains Mono',monospace}
+  .bar{height:20px;background:var(--panel);border:1px solid var(--line);border-radius:5px;overflow:hidden;position:relative}
+  .bar i{display:block;height:100%;min-width:3px;transition:width .2s}
+  .bar i.hot{background:#ff8182}
+  .bar i.ok{background:#2da44e}
+  .bar i.acc{background:var(--accent)}
+  .simformula{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-top:4px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .pill.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .pill.bad{background:var(--hot-bg);border-color:var(--hot);color:var(--hot)}
+
+  /* SVG plots inside Widget 2 */
+  .plotwrap{width:100%;overflow:hidden}
+  .plotwrap svg{width:100%;height:auto;display:block}
+  .svg-lbl{font-family:'Inter',sans-serif;font-size:11px;fill:#656d76}
+  .svg-mono{font-family:'JetBrains Mono',monospace;font-size:10.5px;fill:#1f2328}
+
+  /* Index chain */
+  .chain{display:flex;align-items:center;flex-wrap:nowrap;padding:34px 4px 26px;min-height:118px}
+  .chip{position:relative;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:#fff;font-size:16px;white-space:nowrap}
+  .chip.rot{border:2px solid var(--hot);background:var(--hot-bg)}
+  .chip.cache{border:2px solid var(--ok);background:var(--ok-bg)}
+  .chip .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-21px;font-size:11px;font-weight:600;color:var(--ok);white-space:nowrap}
+  .chip .tag.muted{color:var(--muted)}
+  .chip .tag.hot{color:var(--hot)}
+  .link{width:44px;height:2px;background:#c9d1d9;position:relative;flex:none}
+  .link.wide{width:76px}
+  .link > span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:14px}
+  .grp{position:relative;display:flex;align-items:center;border:2px dashed var(--line);border-radius:9px;padding:7px}
+  .grp.has-tag{padding:8px 14px 26px 14px}
+  .grp .glabel{position:absolute;top:-25px;left:6px;font-size:12px;font-weight:600;white-space:nowrap}
+  .grp.mergeable{border-color:var(--ok);background:rgba(26,127,55,.04)}
+  .grp.mergeable .glabel{color:var(--ok)}
+  .grp.blocked{border-color:var(--hot);background:rgba(207,34,46,.04)}
+  .grp.blocked .glabel{color:var(--hot)}
+  .crow{display:flex;align-items:center;gap:18px}
+  .crow .rl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;width:144px;flex:none}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend > span{display:inline-flex;align-items:center;gap:6px}
+  .legend b{font-family:'JetBrains Mono',monospace;font-size:13px}
+  .legend i{display:inline-block;width:14px;height:10px;border-radius:2px}
+
+  .info h3{font-size:15px;font-weight:600;margin-bottom:6px}
+  .info p{margin:8px 0;font-size:14px}
+  .info ul{margin:6px 0 6px 18px;font-size:14px}
+  .info li{margin:4px 0}
+  .eqbox{background:var(--panel);border:1px solid var(--line-soft);border-radius:6px;padding:4px 14px;margin:10px 0;overflow-x:auto}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .stat{border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-width:200px;flex:1 1 200px;max-width:390px;background:#fff}
+  .stat > span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+  .stat b{display:block;font-size:19px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px}
+  .stat em{display:block;font-style:normal;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .stat.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .stat.bad b{color:var(--hot)}
+  .stat.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .stat.ok b{color:var(--ok)}
+
+  footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  footer a{color:var(--accent)}
+
+  @media (max-width:900px){
+    .wrap{padding:24px 16px 48px}
+    .pair,.colhead,.simgrid{grid-template-columns:1fr}
+    .cell + .cell{border-left:none;border-top:1px solid var(--line-soft)}
+    .colhead{position:static}
+    .crow{flex-direction:column;align-items:flex-start;gap:4px}
+    .crow .rl{width:auto}
+    .sub{grid-template-columns:1fr}
+  }
+  @media (max-width:600px){
+    .tabs button{flex:1 1 100%;text-align:left;border-right:none;border-bottom:1px solid var(--line)}
+    .tabs button:last-child{border-bottom:none}
+    .wtop,.winfo{padding:14px 14px}
+    .cell{padding:14px 14px}
+    .rule{padding:10px 12px}
+  }
+
+  /* ---------- Visual-first additions ---------- */
+  :root{ --warn:#9a6700; --warn-bg:#fff8c5; }
+  .center{text-align:center}
+  .hero{border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0 14px;background:var(--panel)}
+  .hero-q{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin-bottom:10px}
+  .hero-row{display:flex;align-items:center;gap:18px;justify-content:center;flex-wrap:wrap}
+  .hero-card{background:#fff;border:1px solid var(--hot);border-radius:8px;padding:12px 16px;width:300px}
+  .hero-card.ok{border-color:var(--ok)}
+  .hc-title{font-size:13px;font-weight:600;margin-bottom:6px}
+  .hc-cap{font-size:12.5px;margin-top:6px}
+  .hero-arrow{display:flex;flex-direction:column;align-items:center;min-width:150px;text-align:center}
+  .ha-top{font-size:13px;font-weight:600;color:var(--accent)}
+  .ha-line{width:130px;height:2px;background:var(--accent);margin:6px 0;position:relative}
+  .ha-line::after{content:'';position:absolute;right:-2px;top:-5px;border-left:9px solid var(--accent);border-top:6px solid transparent;border-bottom:6px solid transparent}
+  .ha-bot{font-size:12px;color:var(--muted);line-height:1.5}
+  .vs3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;font-size:13px;color:var(--muted)}
+  .tag-b{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;margin-right:6px;border:1px solid}
+  .tag-b.bad{color:var(--hot);background:var(--hot-bg);border-color:var(--hot)}
+  .tag-b.warn{color:var(--warn);background:var(--warn-bg);border-color:#d4a72c}
+  .tag-b.okb{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
+
+  /* singular-value mini bar charts */
+  .spec{display:flex;align-items:flex-end;gap:3px;height:64px;border-bottom:1px solid var(--line);position:relative}
+  .spec > i{flex:1;border-radius:2px 2px 0 0;display:block}
+  .spec .ref{position:absolute;left:0;right:0;border-top:1px dashed var(--ok)}
+  .spec.mini{height:26px;width:150px;gap:2px}
+
+  /* roadmap */
+  .roadmap{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:0 0 22px;justify-content:center}
+  .rm{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--text);border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:8px 14px;min-width:170px;font-size:13px;background:#fff}
+  .rm:hover{background:var(--panel)}
+  .rm b{font-weight:600}
+  .rm em{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:12px}
+  .rm.bad{border-left-color:var(--hot)} .rm.bad em{color:var(--hot)}
+  .rm.warn{border-left-color:#d4a72c} .rm.warn em{color:var(--warn)}
+  .rm.okc{border-left-color:var(--ok)} .rm.okc em{color:var(--ok)}
+  .rm-n{font-size:11px;font-weight:700;color:var(--muted)}
+  .rm-arrow{align-self:center;color:var(--faint);font-size:18px}
+
+  /* three approximation cards with mini Hessian grids */
+  .cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .c3{border:1px solid var(--line);border-top:3px solid;border-radius:8px;padding:14px;text-align:center;background:#fff}
+  .c3.bad{border-top-color:var(--hot)} .c3.warn{border-top-color:#d4a72c} .c3.ok{border-top-color:var(--ok)}
+  .c3-h{font-weight:600;font-size:14px;margin-bottom:10px}
+  .c3-m{font-family:'JetBrains Mono',monospace;font-size:13px;margin-top:10px}
+  .c3-c{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .mgrid{display:inline-grid;grid-template-columns:repeat(6,18px);gap:2px}
+  .mgrid > i{width:18px;height:18px;border-radius:2px;display:block}
+
+  /* cancellation strip */
+  .cancel{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0;flex-wrap:wrap}
+  .cx{border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:16px;background:#fff}
+  .cx.mid{border-color:var(--sum)}
+  .cx.one{border:2px solid var(--ok);background:var(--ok-bg);color:var(--ok);font-weight:700;font-family:'JetBrains Mono',monospace}
+  .cop{color:var(--muted);font-size:16px}
+  .qbox{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:6px;background:var(--warn-bg);border:1px solid #d4a72c;color:var(--warn);font-size:13.5px;font-weight:500}
+
+  /* cubic vs quintic duel */
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+  .duel-c{border:1px solid;border-radius:8px;padding:12px 16px}
+  .duel-c.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .duel-c.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .dl{font-size:12.5px;font-weight:600;color:var(--muted)}
+  .dv{font-size:18px;margin:4px 0}
+  .duel-c.bad .dv{color:var(--hot)} .duel-c.ok .dv{color:var(--ok)}
+  .dn{font-size:12.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+
+  /* optimizer table memory blocks */
+  .mem{display:inline-block;height:10px;border-radius:2px;background:var(--accent);margin-right:8px;vertical-align:middle}
+  .mem.m1{width:16px} .mem.m2{width:32px} .mem.m3{width:48px;background:#d4a72c}
+  table.sym td:first-child{white-space:nowrap}
+
+  @media (max-width:900px){
+    .vs3,.cards3,.duel{grid-template-columns:1fr}
+    .hero{padding:14px}
+    .hero-card{width:100%}
+    .rm{min-width:0;flex:1 1 40%}
+    .rm-arrow{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="topnav">
+  <a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a>
+  <a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a>
+  <a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a>
+  <a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a>
+  <a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2 (SSD)</a>
+  <a href="../gated_deltanet/matrix_vs_tensor_gated_deltanet.html">05 · Gated DeltaNet</a>
+  <a href="matrix_vs_tensor_muon.html" class="active">06 · Muon / Shampoo</a>
+</nav>
+
+<header>
+  <div>
+    <h1>Muon, Shampoo &amp; K-FAC, Derived Two Ways</h1>
+    <p>One 4th-order factorization \(H_{kdk'd'} \approx L_{kk'} R_{dd'}\) unifies four optimizers. No \(\operatorname{vec}\), no \(\otimes\), no transpose guessing.</p>
+  </div>
+  <div class="controls">
+    <button onclick="setAll(true)">Expand all</button>
+    <button onclick="setAll(false)">Collapse all</button>
+  </div>
+</header>
+
+<!-- ============================================================ HERO -->
+<section class="hero">
+  <div class="hero-q">What does Muon do?</div>
+  <div class="hero-row">
+    <div class="hero-card">
+      <div class="hc-title">Momentum matrix \(M\)</div>
+      <div class="spec" data-spec="lopsided"></div>
+      <div class="hc-cap bad">Lopsided: 1–2 directions are <b>100×</b> stronger</div>
+    </div>
+    <div class="hero-arrow">
+      <div class="ha-top">orthogonalize</div>
+      <div class="ha-line"></div>
+      <div class="ha-bot">\(U\Sigma V^\top \mapsto UV^\top\)<br>5 NS steps (BF16)</div>
+    </div>
+    <div class="hero-card ok">
+      <div class="hc-title">Muon update</div>
+      <div class="spec" data-spec="flat"></div>
+      <div class="hc-cap good">Every direction moves at <b>equal speed</b></div>
+    </div>
+  </div>
+  <div class="vs3">
+    <div><span class="tag-b bad">SGD</span> big directions dominate, small ones stall</div>
+    <div><span class="tag-b warn">AdamW</span> rescales single numbers, blind to matrix directions</div>
+    <div><span class="tag-b okb">Muon</span> all non-zero \(\sigma_r \to 1\), zero extra curvature memory</div>
+  </div>
+  <details class="faq" style="margin-top:12px">
+    <summary>Worked 2×2 example: why SGD overshoots, why Adam kills rotated directions, and how Muon fixes both</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">The 45°-rotated matrix</span>
+        <div class="sr">In SVD \(M = U\Sigma V^\top\), the \(r\)-th column of \(V\) (\(r\)-th row of \(V^\top\)) pairs 1-to-1 with the \(r\)-th diagonal entry \(\sigma_r\) of \(\Sigma\): strong \(v_1 \propto (1,1)^\top\) with \(\sigma_1 = 10\), and weak \(v_2 \propto (1,-1)^\top\) with \(\sigma_2 = 0.1\) (100× weaker): \[ M = \frac{1}{2}\begin{pmatrix}1&1\\1&-1\end{pmatrix}\begin{pmatrix}10&0\\0&0.1\end{pmatrix}\begin{pmatrix}1&1\\1&-1\end{pmatrix} = \begin{pmatrix}5.05 & 4.95 \\ 4.95 & 5.05\end{pmatrix} \]</div>
+        <span class="sl">Why SGD overshoots</span>
+        <div class="sr">\(\Delta W_{\text{SGD}} = -\eta M = -\eta(10\,u_1 v_1^\top + 0.1\,u_2 v_2^\top)\). Direction 1 moves <strong>100× farther</strong> than direction 2. Large \(\eta\) blows up direction 1 (steep walls overshoot); small \(\eta\) freezes direction 2.</div>
+        <span class="sl">What Adam's \(\sqrt{v_{ij}}\) does</span>
+        <div class="sr">Adam tracks each entry's gradient average \(m_{ij}\) and squared average \(v_{ij}\), updating by \(-\eta\, m_{ij}/\sqrt{v_{ij}}\) (dividing each cell by its own historical RMS size). On an <em>axis-aligned</em> \(\operatorname{diag}(10, 0.1)\), \(10/10 = 1\) and \(0.1/0.1 = 1\) — Adam fixes it completely!</div>
+        <span class="sl">Why Adam fails at 45°</span>
+        <div class="sr">On \(M = \begin{pmatrix}5.05&4.95\\4.95&5.05\end{pmatrix}\), every cell is ~5, so dividing each cell by its own historical RMS yields \(\begin{pmatrix}1&1\\1&1\end{pmatrix}\) — <strong>rank 1</strong> (two identical rows, \(\sigma_1 = 2,\ \sigma_2 = \mathbf{0}\))! Check on the weak direction \(v_2 = \begin{pmatrix}1\\-1\end{pmatrix}\): \(M v_2 = \begin{pmatrix}5.05-4.95\\4.95-5.05\end{pmatrix} = \mathbf{0.1}\,v_2\), whereas Adam's all-ones matrix gives \(\begin{pmatrix}1-1\\1-1\end{pmatrix} = \mathbf{0}\) — the weak direction is <strong>completely erased</strong>.</div>
+        <span class="sl">How Muon fixes both</span>
+        <div class="sr">Muon replaces \(\operatorname{diag}(10, 0.1)\) with \(I\), yielding \(\Delta W_{\text{Muon}} = -\eta\begin{pmatrix}1&0\\0&1\end{pmatrix}\) (\(\sigma_1 = \sigma_2 = 1\)). Regardless of rotation, both directions move at equal speed \(\eta\).</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ ROADMAP -->
+<section class="roadmap">
+  <a class="rm bad" href="#s1"><span class="rm-n">1</span><b>Full Hessian</b>\(H_{kdk'd'}\)<em>1.13 PB</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm warn" href="#s2"><span class="rm-n">2</span><b>K-FAC / Shampoo</b>\(L_{kk'}R_{dd'}\)<em>134 MB</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm warn" href="#s3"><span class="rm-n">3</span><b>1 step = polar</b>\(U_{kr}V_{dr}\)<em>drop \(L, R\)</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm okc" href="#s4"><span class="rm-n">4</span><b>Muon NS-5</b>\(\phi(\sigma)\to 1\)<em>0 B extra</em></a>
+</section>
+
+<div class="colhead">
+  <div>Matrix Calculus<span>\(\operatorname{vec}(G)\), \(\otimes\), transpose identities</span></div>
+  <div>Einstein Notation<span>name every index, contract, done</span></div>
+</div>
+
+<!-- ============================================================ STEP 0 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Step 0</span><h2>Notation</h2></div>
+  <div class="tablewrap">
+    <table class="sym">
+      <thead><tr><th>Symbol</th><th>Shape</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>\(X_{\iF{k}},\ Y_{\iF{d}},\ \bar{Y}_{\iF{d}}\)</td><td>\(D_{\text{in}},\ D_{\text{out}}\)</td><td>layer input · output \(Y_{\iF{d}} = X_{\iS{k}} W_{\iS{k}\iF{d}}\) · output grad \(\partial\mathcal{L}/\partial Y_{\iF{d}}\)</td></tr>
+        <tr><td>\(W_{\iF{kd}},\ G_{\iF{kd}},\ M_{\iF{kd}}\)</td><td>\(D_{\text{in}}\times D_{\text{out}}\)</td><td>weight · gradient · momentum</td></tr>
+        <tr><td>\(H_{\iF{kd}\iS{k'd'}}\)</td><td>\(D_{\text{in}}\times D_{\text{out}}\times D_{\text{in}}\times D_{\text{out}}\)</td><td>Hessian: how weight \((k,d)\) couples with \((k',d')\)</td></tr>
+        <tr><td>\(\iP{L_{\iF{k}\iS{k'}}},\ \iP{R_{\iF{d}\iS{d'}}}\)</td><td>\(D_{\text{in}}^2,\ D_{\text{out}}^2\)</td><td>input-side / output-side curvature</td></tr>
+        <tr><td>\(U_{\iF{k}\iS{r}}\,\sigma_{\iS{r}}\,V_{\iF{d}\iS{r}}\)</td><td>\(r \le \min(D_{\text{in}}, D_{\text{out}})\)</td><td>SVD of a matrix</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="legend">
+    <span><b style="color:var(--accent)">k, d</b> free index</span>
+    <span><b style="color:var(--sum)">k', d', r</b> summed index</span>
+    <span><b style="color:var(--hot)">L, R, φ</b> curvature / singular-value map</span>
+    <span>Widths: GPT-2 768 · Llama-3 8B 4096 · Kimi K2 7168</span>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 1 -->
+<section class="step" id="s1">
+  <div class="step-title"><span class="step-num">Showdown 1</span><h2>The Hessian is a 4D table. Factor it into two 2D tables.</h2></div>
+
+  <div class="cards3">
+    <div class="c3 bad">
+      <div class="c3-h">Full Newton</div>
+      <div class="mgrid" data-grid="full"></div>
+      <div class="c3-m">\(D^4\) · <b>1.13 PB</b></div>
+      <div class="c3-c">exact, impossible to store</div>
+    </div>
+    <div class="c3 warn">
+      <div class="c3-h">Diagonal (Adam)</div>
+      <div class="mgrid" data-grid="diag"></div>
+      <div class="c3-m">\(D^2\) · 67 MB</div>
+      <div class="c3-c">keeps \(g_i^2\) only, drops all \(g_i g_j\)</div>
+    </div>
+    <div class="c3 ok">
+      <div class="c3-h">Kronecker \(L_{kk'}R_{dd'}\)</div>
+      <div class="mgrid" data-grid="kron"></div>
+      <div class="c3-m">\(2D^2\) · <b>134 MB</b></div>
+      <div class="c3-c">keeps row &amp; column couplings</div>
+    </div>
+  </div>
+  <p class="note center" style="margin-top:8px">Like \(f(x,y)\approx g(x)\,h(y)\): input-side curvature × output-side curvature. Grids show a \(3\times 2\) weight (\(6\times 6\) Hessian).</p>
+
+  <div class="pair" style="margin-top:14px">
+    <div class="cell">
+      <p>Cannot differentiate w.r.t. a 2D matrix directly—flatten \(W\), invent \(\otimes\), and track <strong>two separate flip rules</strong>:</p>
+      \[ \operatorname{vec}(\Delta W) = (R\otimes L)^{-1}\operatorname{vec}(G) = (R^{-1}\otimes L^{-1})\operatorname{vec}(G) \]
+      <p class="note">\((AB)^{-1}=B^{-1}A^{-1}\) flips, but \((R\otimes L)^{-1}\) does not—yet <span class="bad">\(L, R\) still flip</span> with the flattening order:</p>
+      \[ \begin{aligned} \text{col-major: } & (R \otimes L)\operatorname{vec}(G) = \operatorname{vec}(L G R^\top) \\ \text{row-major: } & (L \otimes R)\operatorname{vec}(G) = \operatorname{vec}(L G R^\top) \end{aligned} \]
+      <div class="ops"><b>Operations</b>matrix differentials, vec, ⊗, 2 flip rules, transpose</div>
+    </div>
+    <div class="cell">
+      <p>Scalar chain rule twice on \(Y_d = X_k W_{kd}\) directly splits \(H\) into input × output factors:</p>
+      \[ \frac{\partial^2\mathcal{L}}{\partial W_{\iF{kd}}\,\partial W_{\iS{k'd'}}} = (X_{\iF{k}}X_{\iS{k'}})\frac{\partial^2\mathcal{L}}{\partial Y_{\iF{d}}\,\partial Y_{\iS{d'}}} \xrightarrow{\;\mathbb{E}\;} H_{\iF{kd}\iS{k'd'}} \approx \iP{L_{\iF{k}\iS{k'}}}\,\iP{R_{\iF{d}\iS{d'}}} \]
+      <p>Independent axes commute—invert each factor and contract:</p>
+      \[ \Delta W_{\iF{kd}} = (H^{-1})_{\iF{kd}\iS{k'd'}}\,G_{\iS{k'd'}} \;\approx\; \boxed{\iP{L^{-1}_{\iF{k}\iS{k'}}}\,G_{\iS{k'd'}}\,\iP{R^{-1}_{\iF{d}\iS{d'}}}} \]
+      <div class="ops"><b>Operations</b>scalar chain rule, index contraction · <code>einsum('ac,cd,bd->ab')</code></div>
+    </div>
+  </div>
+  <div class="rule"><b>Test:</b> \(k'\) sits on \(G\)'s first slot, \(d'\) on its second. Named indices have no row/column order to get wrong.</div>
+  <details class="faq">
+    <summary>Why differentiate \(W\) twice at all? (1D Newton intuition &amp; why \(H\) is 4th-order)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Why differentiate \(W\)</span>
+        <div class="sr">Each step chooses \(\Delta W_{kd}\) to lower \(\mathcal{L}(W)\). First derivatives \(G_{kd} = \partial\mathcal{L}/\partial W_{kd}\) tell you the slope, not how far to step.</div>
+        <span class="sl">Why twice (Taylor)</span>
+        <div class="sr">\(\mathcal{L}(W+\Delta W) \approx \mathcal{L}(W) + G_{kd}\Delta W_{kd} + \tfrac12\Delta W_{kd} H_{kdk'd'}\Delta W_{k'd'}\). Setting the derivative to zero gives Newton's step \(\Delta W = -H^{-1}G\): small steps along steep walls, large steps along flat valleys.</div>
+        <span class="sl">1D sanity check</span>
+        <div class="sr">For \(f(x) = \tfrac12 a x^2\): SGD steps \(-\eta a x\) (diverges if \(\eta a &gt; 2\), stalls if \(a \ll 1\)). Newton steps \(-f'/f'' = -x\), hitting the exact minimum in 1 step for <em>any</em> \(a\).</div>
+        <span class="sl">Why 4th-order</span>
+        <div class="sr">Each derivative adds the indices of \(W_{kd}\): scalar \(\mathcal{L}\) (0D) \(\to G_{kd}\) (2D) \(\to H_{kdk'd'} = \partial^2\mathcal{L}/(\partial W_{kd}\partial W_{k'd'})\) (4D: how nudging weight \((k',d')\) shifts weight \((k,d)\)'s gradient).</div>
+      </div>
+    </div>
+  </details>
+  <details class="faq">
+    <summary>Why can \(H_{kdk'd'}\) factor into \(L_{kk'}R_{dd'}\) — and why invert \(L\) and \(R\) separately?</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">1. Exact for 1 sample</span>
+        <div class="sr">For a linear layer \(Y_d = X_k W_{kd}\), input \(X_k\) is constant w.r.t. \(W\). Applying the chain rule twice gives \(\partial\mathcal{L}/\partial W_{kd} = X_k\bar{Y}_d\) and \[ H^{(\text{1 sample})}_{\iF{kd}\iS{k'd'}} = (X_{\iF{k}} X_{\iS{k'}})\left(\frac{\partial^2\mathcal{L}}{\partial Y_{\iF{d}}\,\partial Y_{\iS{d'}}}\right) \] — <strong>100% exact</strong>, zero approximation!</div>
+        <span class="sl">2. Where \(\approx\) enters</span>
+        <div class="sr">Over a batch, the true Hessian averages the product \(\mathbb{E}[(X_k X_{k'}) S_{dd'}]\), which becomes a dense 4D tensor. Kronecker factorization makes one assumption—splitting the expectation into the product of expectations: \(\mathbb{E}[X_k X_{k'}]\,\mathbb{E}[S_{dd'}] \equiv \iP{L_{kk'}}\,\iP{R_{dd'}}\).</div>
+        <span class="sl">3. Separate inverses</span>
+        <div class="sr">Why doesn't the order flip like \((AB)^{-1} = B^{-1}A^{-1}\)? Because \(L_{kk'}\) and \(R_{dd'}\) share <em>no index</em>—they act on independent axes, so scalar factors commute: \((L_{kk'} R_{dd'})(L^{-1}_{k'k''} R^{-1}_{d'd''}) = (L_{kk'} L^{-1}_{k'k''})(R_{dd'} R^{-1}_{d'd''}) = \delta_{kk''}\delta_{dd''}\). No \((R\otimes L)^{-1}\) theorem needed!</div>
+        <span class="sl">4. Compute payoff</span>
+        <div class="sr">Substituting into \(\Delta W_{kd} = (H^{-1})_{kdk'd'} G_{k'd'}\) gives \(\iP{L^{-1}_{kk'}} G_{k'd'} \iP{R^{-1}_{dd'}}\): inversion drops from \(O(D^6)\) to \(O(D^3)\) (<strong>68 billion× fewer ops</strong> at \(D=4096\)).</div>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>Proof that the trap is real: textbook \(R\otimes L\) + PyTorch <code>reshape(-1)</code> = error 225</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Col-major (textbooks)</span><div class="sr">\((k,d)\mapsto d\,D_{\text{in}}+k\): outer block \(R\), inner block \(L\) \(\Rightarrow R\otimes L\).</div>
+        <span class="sl">Row-major (PyTorch)</span><div class="sr">\((k,d)\mapsto k\,D_{\text{out}}+d\): outer block \(L\), inner block \(R\) \(\Rightarrow L\otimes R\).</div>
+        <span class="sl"><code>verify_muon.py</code></span><div class="sr">einsum vs. \(LGR^\top\): <code>5.68e-14</code>. Mixed convention: <code class="bad">225.0</code>, no warning.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE 1 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Interactive 1</span><h2>Memory cliff: drag the width</h2></div>
+  <div class="widget">
+    <div class="tabs" id="kronTabs">
+      <button data-tab="full">1 · Full Hessian</button>
+      <button data-tab="shampoo" class="active">2 · Shampoo / K-FAC</button>
+      <button data-tab="muon">3 · Muon</button>
+    </div>
+    <div class="wtop">
+      <div class="ctl" id="kronCtl">
+        <span>Width \(D\):</span>
+        <input type="range" id="dimRange" min="128" max="8192" step="128" value="4096">
+        <b id="dimVal">4096</b>
+        <span class="sep"></span>
+        <button data-d="768">GPT-2</button>
+        <button data-d="4096" class="active">Llama-3 8B</button>
+        <button data-d="7168">Kimi K2</button>
+      </div>
+      <div id="kronChain"></div>
+    </div>
+    <div class="winfo">
+      <div class="info" id="kronInfo"></div>
+      <div class="simgrid">
+        <div class="simcard bad">
+          <h4><span>Full Hessian (FP32)</span> <span class="pill bad" id="pillFull">1.13 PB</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>log scale</span><strong id="memFullTxt">1.13 PB</strong></div>
+            <div class="bar"><i id="barFull" class="hot" style="width:100%"></i></div>
+            <div class="simformula" id="formFull"></div>
+          </div>
+        </div>
+        <div class="simcard ok">
+          <h4><span>Shampoo vs. Muon state</span> <span class="pill ok" id="pillSave">8.4M× smaller</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>Shampoo \(L + R\)</span><strong id="memShampTxt">134.2 MB</strong></div>
+            <div class="bar"><i id="barShamp" class="acc" style="width:45%"></i></div>
+            <div class="simformula" id="formShamp"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>Muon extra state</span><strong id="memMuonTxt">0 B</strong></div>
+            <div class="bar"><i id="barMuon" class="ok" style="width:2%"></i></div>
+            <div class="simformula" id="formMuon"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 2 -->
+<section class="step" id="s2">
+  <div class="step-title"><span class="step-num">Showdown 2</span><h2>Why Shampoo uses \(-1/4\): every \(\sigma_r\) cancels to 1</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p><strong>K-FAC</strong> (needs hooks on \(X\), \(\bar Y\)):</p>
+      \[ F \approx \mathbb{E}[\bar Y^\top \bar Y] \otimes \mathbb{E}[X^\top X] \]
+      <p><strong>Shampoo</strong> (gradient only):</p>
+      \[ L = \textstyle\sum GG^\top,\quad R = \sum G^\top G,\quad \Delta W = L^{-1/4}\,G\,R^{-1/4} \]
+      <p class="qbox">Adagrad uses \(-1/2\). Why \(-1/4\)?</p>
+      <div class="ops"><b>Operations</b>matrix fractional powers, ⊗</div>
+    </div>
+    <div class="cell">
+      <p><strong>K-FAC</strong>: split one 4D expectation into two 2D ones.</p>
+      \[ \mathbb{E}[X_{\iF{k}}\bar Y_{\iF{d}} X_{\iS{k'}}\bar Y_{\iS{d'}}] \approx \iP{\mathbb{E}[X_{\iF{k}}X_{\iS{k'}}]}\;\iP{\mathbb{E}[\bar Y_{\iF{d}}\bar Y_{\iS{d'}}]} \]
+      <p><strong>Shampoo</strong> (1-step limit, \(L = GG^\top\)): plug in \(G_{\iF{kd}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}V_{\iF{d}\iS{r}}\).</p>
+      \[ \iP{L^{-1/4}_{\iF{k}\iS{k'}}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{-1/2}U_{\iS{k'r}}, \qquad \iP{R^{-1/4}_{\iS{d'}\iF{d}}} = V_{\iS{d'r}}\sigma_{\iS{r}}^{-1/2}V_{\iF{d}\iS{r}} \]
+      <div class="cancel">
+        <span class="cx">\(\iP{\sigma_r^{-1/2}}\)</span><span class="cop">·</span>
+        <span class="cx mid">\(\sigma_r\)</span><span class="cop">·</span>
+        <span class="cx">\(\iP{\sigma_r^{-1/2}}\)</span><span class="cop">=</span>
+        <span class="cx one">1</span>
+      </div>
+      \[ \boxed{\Delta W_{\iF{kd}} = U_{\iF{k}\iS{r}}\,V_{\iF{d}\iS{r}}} \]
+      <div class="ops"><b>Operations</b>SVD indices, \(U_{k'r}U_{k's}=\delta_{rs}\)</div>
+    </div>
+  </div>
+  <div class="rule"><b>Punchline:</b> one Shampoo step <em>is</em> the polar factor \(UV^\top\). That is exactly what Muon computes.</div>
+  <details>
+    <summary>Full index contraction, step by step</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Left</span><div class="sr">\(\iP{L^{-1/4}_{\iF{k}\iS{k'}}}G_{\iS{k'd'}} = (U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{-1/2}U_{\iS{k'r}})(U_{\iS{k's}}\sigma_{\iS{s}}V_{\iS{d's}}) = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{1/2}V_{\iS{d'r}}\)</div>
+        <span class="sl">Right</span><div class="sr">\((U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{1/2}V_{\iS{d'r}})\,\iP{R^{-1/4}_{\iS{d'}\iF{d}}} = (U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{1/2}V_{\iS{d'r}})(V_{\iS{d't}}\sigma_{\iS{t}}^{-1/2}V_{\iF{d}\iS{t}}) = U_{\iF{k}\iS{r}}(\sigma_{\iS{r}}^{1/2}\sigma_{\iS{r}}^{-1/2})V_{\iF{d}\iS{r}} = U_{\iF{k}\iS{r}}V_{\iF{d}\iS{r}}\)</div>
+        <span class="sl">One-sided</span><div class="sr">\((GG^\top)^{-1/2}G = UV^\top\) too. Verified: <code>2.00e-15</code>.</div>
+      </div>
+    </div>
+  </details>
+  <details class="faq">
+    <summary>Why gradient outer products \(gg^\top\) can replace the Hessian \(H\) (Fisher identity, non-convexity &amp; K-FAC \(-1\) vs. Shampoo \(-1/4\))</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Fisher identity</span><div class="sr">For cross-entropy loss \(\mathcal{L} = -\log p_\theta(y\mid x)\), first derivative is \(g = -p'/p\); differentiating again (quotient rule) gives \(H = -p''/p + (p'/p)^2 = -p''/p + g^2\). Taking \(\mathbb{E}_{y\sim p_\theta}[\cdot]\) cancels \(p\) and kills the first term (\(\sum_y p'' = (\sum_y p)'' = 0\)), leaving \(\mathbb{E}[H] = \mathbb{E}[g g^\top]\).</div>
+        <span class="sl">Why nets are non-convex</span><div class="sr">Two-layer products already break convexity: \(\tfrac12(w_1 w_2 - 1)^2\) hits 0 at \((1,1)\) and \((-1,-1)\), yet its midpoint \((0,0)\) is a saddle (\(\mathcal{L}=0.5\), \(\lambda=-1\)). Swapping any two hidden neurons gives identical loss whose average is worse. True \(H^{-1}\) pushes <em>uphill</em> on negative eigenvalues; \(gg^\top\) is always PSD (\(\lambda \ge 0\)), guaranteeing descent with zero 2nd-order backprop.</div>
+        <span class="sl">K-FAC vs. Shampoo</span><div class="sr">Two optimization schools: <strong>K-FAC</strong> (Newton / natural-gradient) treats \(F \approx H\) directly with power <strong>\(-1\)</strong> (\(A^{-1} G S^{-1}\); step scales as \(G^{-1}\), sensitive to damping). <strong>Shampoo / Adam / Muon</strong> (AdaGrad school) normalize gradient scale via total power <strong>\(-1/2\)</strong>—splitting it to <strong>\(-1/4\)</strong> per side—making updates scale-invariant \(O(1)\) and far more stable.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 3 -->
+<section class="step" id="s3">
+  <div class="step-title"><span class="step-num">Showdown 3</span><h2>Four disconnected matrix operators → one 4th-order tensor (and Muon)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>In matrix notation, each optimizer invents an incompatible operator (scalar, elementwise \(\oslash\), Kronecker \(\otimes\), or \(\operatorname{msign}\)):</p>
+      \[ \begin{aligned} \text{SGD: } & -\eta\,M & \text{AdamW: } & -\eta\,M \oslash \sqrt{V} \\ \text{Shampoo: } & -\eta\,L^{-1/4}M R^{-1/4} & \text{Muon: } & -\eta\,\operatorname{msign}(M) \end{aligned} \]
+      <p class="note">Shampoo / SOAP keep \(L, R\) + slow FP32 eigendecompositions; Muon drops \(L, R\) and calls \(\operatorname{msign}(M)=UV^\top\).</p>
+      <div class="ops"><b>Operations</b>4 ad-hoc operators: scalar, \(\oslash\), \(\otimes\), \(\operatorname{msign}\)</div>
+    </div>
+    <div class="cell">
+      <p>In Einstein notation, all four are sparsity patterns of <strong>one single 4D preconditioner</strong> \(\Delta W_{\iF{kd}} = -\eta\,(H^{-1})_{\iF{kd}\iS{k'd'}} M_{\iS{k'd'}}\):</p>
+      \[ \begin{aligned} \text{SGD / AdamW: } & H_{\iF{kd}\iS{k'd'}} = \delta_{\iF{k}\iS{k'}}\delta_{\iF{d}\iS{d'}} \;\;/\;\; \sqrt{v_{\iF{kd}}}\,\delta_{\iF{k}\iS{k'}}\delta_{\iF{d}\iS{d'}} \\ \text{Shampoo: } & H_{\iF{kd}\iS{k'd'}} = \iP{L^{1/4}_{\iF{k}\iS{k'}}}\,\iP{R^{1/4}_{\iF{d}\iS{d'}}} \;\;(\text{cross-step}) \end{aligned} \]
+      <p>Drop cross-step memory (\(\iP{L_{\iF{k}\iS{k'}}} = M_{\iF{k}\iS{d}}M_{\iS{k'd}}\)) \(\Rightarrow\) <strong>Muon</strong>:</p>
+      \[ \boxed{\Delta W_{\iF{kd}} = -\eta\,U_{\iF{k}\iS{r}}V_{\iF{d}\iS{r}}} \]
+      <div class="ops"><b>Operations</b>one 4-tensor template unifies all 4; 0 extra curvature state</div>
+    </div>
+  </div>
+  <div class="memblock">
+    <div class="tablewrap">
+      <table class="optab">
+        <thead><tr><th>Optimizer</th><th>Preconditioner \(H_{kdk'd'}\)</th><th>Optimizer state</th><th>Singular values after update</th></tr></thead>
+        <tbody>
+          <tr><td><strong>SGD</strong></td><td>\(\delta_{kk'}\delta_{dd'}\)</td><td><span class="mem m1"></span>1×</td><td><div class="spec mini" data-spec="lopsided"></div></td></tr>
+          <tr><td><strong>AdamW</strong></td><td>\(\sqrt{v_{kd}}\,\delta_{kk'}\delta_{dd'}\)</td><td><span class="mem m2"></span>2×</td><td><div class="spec mini" data-spec="adam"></div></td></tr>
+          <tr><td><strong>Shampoo / SOAP</strong></td><td>\(L^{1/4}_{kk'}R^{1/4}_{dd'}\)</td><td><span class="mem m3"></span>3×</td><td><div class="spec mini" data-spec="whiten"></div></td></tr>
+          <tr class="total"><td><strong>Muon</strong></td><td>\(L_{kk'} = M_{kd}M_{k'd}\) (instant)</td><td><span class="mem m1"></span>1×</td><td><div class="spec mini" data-spec="flat"></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:6px">Memory relative to one \(D\times D\) momentum matrix (\(D_{\text{in}}=D_{\text{out}}\)). Bars: illustrative singular-value spectra.</p>
+  </div>
+  <details class="faq">
+    <summary>Concrete 2×2 proof: why \(-\eta\,UV^\top\) is the steepest step under the spectral norm</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">1. Safety cap</span><div class="sr">For \(y = Wx\), output shift is bounded by the spectral norm \(\|\Delta W\|_2 = \max_r\sigma_r(\Delta W) \le \eta\).</div>
+        <span class="sl">2. Rotate in (\(U^\top \cdot V\))</span><div class="sr">Strip off \(U, V^\top\) from \(M = U\Sigma V^\top\) using \(U^\top U = V^\top V = I\): \(U^\top M V = \operatorname{diag}(10, 0.1)\). Apply the same sandwich to the step: \(\tilde\Delta = U^\top\Delta W V = \begin{pmatrix}d_{11}&d_{12}\\d_{21}&d_{22}\end{pmatrix}\). First-order loss drop is \(-(10\,d_{11} + 0.1\,d_{22})\); off-diagonals contribute 0.</div>
+        <span class="sl">3. Max both slots</span><div class="sr">The cap \(\|\tilde\Delta\|_2 \le \eta\) forces \(|d_{11}| \le \eta\) and \(|d_{22}| \le \eta\). To maximize the drop, set <em>both</em> \(d_{11} = d_{22} = -\eta\) (even though \(0.1 \ll 10\)) and \(d_{12} = d_{21} = 0\): \(\tilde\Delta^* = -\eta I\).</div>
+        <span class="sl">4. Rotate back (\(U \cdot V^\top\))</span><div class="sr">Invert \(\tilde\Delta = U^\top\Delta W V\) by multiplying \(U\) on the left and \(V^\top\) on the right: \(\Delta W^* = U\tilde\Delta^* V^\top = U(-\eta I)V^\top = -\eta\,UV^\top\) — the exact same \(U, V^\top\) as \(M\), with \(\operatorname{diag}(10, 0.1)\) replaced by \(-\eta I\)!</div>
+      </div>
+    </div>
+  </details>
+  <details class="faq">
+    <summary>What is Shampoo, how does it fix the 2×2 rotated matrix, and what are its 4 alternatives?</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Why Shampoo exists</span><div class="sr">Middle ground between Adam (drops off-diagonal couplings) and full 4D AdaGrad (1.13 PB). On our rotated \(M = \begin{pmatrix}5.05&4.95\\4.95&5.05\end{pmatrix}\), \(L = MM^\top\) sees strong row correlation, detects the 45° axes, and \(L^{-1/4} M R^{-1/4}\) recovers \(\begin{pmatrix}1&0\\0&1\end{pmatrix}\) — rescuing the weak direction Adam killed.</div>
+        <span class="sl">K-FAC (2015)</span><div class="sr">Builds \(L, R\) from forward activations \(X^\top X\) and backprop errors \(\bar Y^\top\bar Y\). Closest to true Fisher, but requires framework hooks on every layer.</div>
+        <span class="sl">Distributed Shampoo</span><div class="sr">Splits huge layers into blocks and computes \(L^{-1/4}, R^{-1/4}\) infrequently / offloaded. Won MLPerf AlgoPerf, but complex to distribute.</div>
+        <span class="sl">SOAP (2024)</span><div class="sr">Runs AdamW inside the rotated eigenbasis of \(L, R\). More stable than raw Shampoo, but still stores \(L, R\) and runs periodic eigendecompositions.</div>
+        <span class="sl">Muon (2024–25)</span><div class="sr">Drops cross-step \(L, R\) entirely: 5 Newton–Schulz steps (15 BF16 GEMMs) compute \(UV^\top\) on the fly (&lt;1% overhead, 0 extra curvature memory). Trade-off: no long-term curvature history; 1D params (norms, embeddings) stay on AdamW.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 4 -->
+<section class="step" id="s4">
+  <div class="step-title"><span class="step-num">Showdown 4</span><h2>Newton–Schulz: a matrix polynomial that only touches \(\sigma_r\)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Normalize \(X_0 = M/\|M\|_F\), then 5 steps:</p>
+      \[ A = XX^\top,\quad X \leftarrow aX + (bA + cA^2)X \]
+      <p>\((a,b,c) = (3.4445,\,-4.7750,\,2.0315)\) · 15 BF16 GEMMs · &lt;1% FLOPs</p>
+      <p class="qbox">Why does this give \(UV^\top\) without an SVD?</p>
+      <div class="ops"><b>Operations</b>matrix powers, Frobenius norm</div>
+    </div>
+    <div class="cell">
+      <p>Each \(A\) collapses via \(U_{\iS{k'r}}U_{\iS{k's}} = \delta_{rs}\):</p>
+      \[ A_{\iF{k}\iS{k'}}X_{\iS{k'}\iF{d}} = U_{\iF{k}\iS{r}}\,\sigma_{\iS{r}}^3\,V_{\iF{d}\iS{r}} \]
+      <p>So the whole polynomial acts on \(\sigma_r\) alone:</p>
+      \[ \boxed{X_{\iF{kd}} \leftarrow U_{\iF{k}\iS{r}}\,\iP{\phi(\sigma_{\iS{r}})}\,V_{\iF{d}\iS{r}}},\quad \iP{\phi(\sigma)} = a\sigma + b\sigma^3 + c\sigma^5 \]
+      <div class="ops"><b>Operations</b>1D scalar iteration, \(U, V\) frozen</div>
+    </div>
+  </div>
+  <div class="duel">
+    <div class="duel-c bad">
+      <div class="dl">Classic cubic \((1.5, -0.5, 0)\) · 32×32 matrix</div>
+      <div class="dv">\(\sigma = 0.005 \to 0.038\)</div>
+      <div class="dn">slope 1.5 at 0 · \(\kappa\) still 26×</div>
+    </div>
+    <div class="duel-c ok">
+      <div class="dl">Muon quintic \((3.4445, -4.775, 2.0315)\) · 32×32 matrix</div>
+      <div class="dv">\(\sigma = 0.005 \to 0.68\)</div>
+      <div class="dn">slope 3.44 at 0 · \(\kappa\): 100× → 1.7×</div>
+    </div>
+  </div>
+  <details class="faq">
+    <summary>Step-by-step algebra: why odd powers \((XX^\top)X\) freeze \(U, V\) and only transform \(\sigma\)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">1. Orthonormality</span><div class="sr">Write \(X = U\Sigma V^\top\) with \(U^\top U = I\), \(V^\top V = I\), and \(X^\top = V\Sigma U^\top\).</div>
+        <span class="sl">2. Even power \(XX^\top\)</span><div class="sr">\(XX^\top = U\Sigma(V^\top V)\Sigma U^\top = U\Sigma^2 U^\top\). Notice it ends in \(U^\top\) (not \(V^\top\)) — wrong shape for rectangular \(X\)!</div>
+        <span class="sl">3. Odd powers 3 &amp; 5</span><div class="sr">Multiply by \(X\) again: \((XX^\top)X = U\Sigma^2(U^\top U)\Sigma V^\top = U\Sigma^3 V^\top\), and \((XX^\top)^2 X = U\Sigma^5 V^\top\). Right side returns to \(V^\top\)!</div>
+        <span class="sl">4. Combine</span><div class="sr">\(aX + b(XX^\top)X + c(XX^\top)^2 X = U\,\operatorname{diag}\big(a\sigma_r + b\sigma_r^3 + c\sigma_r^5\big)\,V^\top\). Only the diagonal \(\sigma_r\) changes; \(U\) and \(V\) never move.</div>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>Production note (Moonlight / Kimi K2): RMS scaling and the transpose trick</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Problem</span><div class="sr">\(\operatorname{RMS}(UV^\top) = 1/\sqrt{\max(D_{\text{in}}, D_{\text{out}})}\) depends on shape.</div>
+        <span class="sl">Fix</span><div class="sr">Scale by \(0.2\sqrt{\max(D_{\text{in}}, D_{\text{out}})}\) to match AdamW's RMS ≈ 0.2 → reuse AdamW's LR and weight decay.</div>
+        <span class="sl">Transpose</span><div class="sr">If \(D_{\text{in}} &gt; D_{\text{out}}\), iterate on \(X^\top\) so \(A\) is the smaller square matrix.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE 2 -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Interactive 2</span><h2>Watch 5 Newton–Schulz steps flatten the spectrum</h2></div>
+  <div class="widget">
+    <div class="wtop">
+      <div class="ctl" id="nsCtl">
+        <button data-poly="quintic" class="active">Muon quintic</button>
+        <button data-poly="cubic">Classic cubic</button>
+        <span class="sep"></span>
+        <span>Step:</span>
+        <input type="range" id="stepRange" min="0" max="5" step="1" value="5">
+        <b id="stepVal">t = 5</b>
+        <button id="playBtn">Play 0 → 5</button>
+      </div>
+      <div class="ctl" id="kappaCtl" style="margin-top:8px">
+        <span>Condition number \(\kappa = \sigma_{\max}/\sigma_{\min}\):</span>
+        <button data-k="10">10</button>
+        <button data-k="100" class="active">100</button>
+        <button data-k="500">500</button>
+      </div>
+      <p class="note" style="margin-top:6px">Aspect ratio of the loss valley: \(\kappa = 1\) is a round bowl (ideal); \(\kappa = 100\) means SGD needs ~100× more steps along the smallest mode.</p>
+      <div class="simgrid">
+        <div class="simcard">
+          <h4><span>\(\sigma_0 \mapsto \phi^{(t)}(\sigma_0)\)</span> <span class="pill" id="polyBadge">Quintic · slope 3.44 at 0</span></h4>
+          <div class="plotwrap"><svg id="svgMap" viewBox="0 0 460 254" aria-label="1D Newton-Schulz scalar map"></svg></div>
+        </div>
+        <div class="simcard">
+          <h4><span>Spectrum, 16 modes</span> <span class="pill ok" id="specBadge">κ crushed to 1.68×</span></h4>
+          <div class="plotwrap"><svg id="svgSpec" viewBox="0 0 460 254" aria-label="Singular value spectrum bar chart"></svg></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#dafbe1;border:1px solid #1a7f37"></i> target band [0.7, 1.3]</span>
+        <span><i style="background:#8c959f"></i> raw \(\sigma_r\)</span>
+        <span><i style="background:#0969da"></i> quintic step \(t\)</span>
+        <span><i style="background:#bc4c00"></i> cubic step \(t\)</span>
+        <span><i style="background:#cf222e;border-radius:50%"></i> tracks \(\sigma_0 = 0.01\)</span>
+      </div>
+    </div>
+    <div class="winfo">
+      <div class="stats">
+        <div class="stat" id="statKappa"><span>Condition number \(\kappa_t\)</span><b id="valKappa">1.68×</b><em id="subKappa">from 100×</em></div>
+        <div class="stat" id="statMin"><span>\(\sigma_{\min}\)</span><b id="valMin">0.682</b><em id="subMin"></em></div>
+        <div class="stat" id="statMax"><span>\(\sigma_{\max}\)</span><b id="valMax">1.147</b><em id="subMax">target [0.70, 1.30]</em></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ BONUS: 3D/4D TENSORS -->
+<section class="step" id="s5">
+  <div class="step-title"><span class="step-num">Bonus · TCEN Finale</span><h2>At 3D / 4D weight tensors (MoE, Conv2D), matrix calculus collapses</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Shampoo's paper title is <em>Preconditioned Stochastic <strong>Tensor</strong> Optimization</em>. Once a weight has 3 axes (e.g. MoE \(W \in \mathbb{R}^{E\times D_{\text{in}}\times D_{\text{out}}}\)) or 4 axes (Conv2D), \(LGR\) breaks—matrix notation must invent nested \(\otimes\) chains and <strong>mode-\(n\) products</strong> <span style="white-space:nowrap">(\(\times_1, \times_2, \times_3\)):</span></p>
+      \[ \operatorname{vec}(\Delta W) = \big(L_3^{-1/6}\!\otimes\! L_2^{-1/6}\!\otimes\! L_1^{-1/6}\big)\operatorname{vec}(G) \]
+      \[ \Delta W = G \times_1 L_1^{-1/6} \times_2 L_2^{-1/6} \times_3 L_3^{-1/6} \]
+      <div class="ops"><b>Operations</b>nested \(\otimes\), matricization \(\operatorname{mat}_n(G)\), mode-\(n\) products \(\times_n\)</div>
+    </div>
+    <div class="cell">
+      <p>In Einstein notation, going from 2D to 3D or 4D introduces <strong>zero new symbols</strong>—just attach one factor per axis (power \(-\tfrac{1}{2N}\) for an \(N\)-order tensor):</p>
+      \[ \boxed{\Delta W_{\iF{ekd}} = \iP{L^{(1)-1/6}_{\iF{e}\iS{e'}}}\,\iP{L^{(2)-1/6}_{\iF{k}\iS{k'}}}\,\iP{L^{(3)-1/6}_{\iF{d}\iS{d'}}}\,G_{\iS{e'k'd'}}} \]
+      <p class="note">1-to-1 with <code>torch.einsum('ea,kb,dc,abc-&gt;ekd', L1, L2, L3, G)</code> (verified vs. nested <code>kron</code>: diff <code>0.00e+00</code>).</p>
+      <div class="ops"><b>Operations</b>same 1-line contraction for any tensor order \(N\)</div>
+    </div>
+  </div>
+  <div class="rule"><b>Universal exponent law \(-\frac{1}{2N}\):</b> each of the \(N\) mode factors \(L^{(m)}\) scales like \(G^2\), so \(N\) factors together scale like \(G^{2N}\); taking power \(-\frac{1}{2N}\) makes the update scale-invariant for <em>any</em> order \(N\): <strong>\(N=1\)</strong> (AdaGrad, \(-1/2\)) · <strong>\(N=2\)</strong> (Shampoo, \(-1/4\)) · <strong>\(N=3\)</strong> (MoE/3D, \(-1/6\)) · <strong>\(N=4\)</strong> (Conv2D, \(-1/8\)).</div>
+</section>
+
+<!-- ============================================================ SUMMARY -->
+<section class="step">
+  <div class="step-title"><span class="step-num">Summary</span><h2>Five moves, one notation</h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Showdown</th><th>Matrix calculus</th><th>Einstein notation</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1 · Hessian</strong></td><td>vec + ⊗, two flip rules</td><td><strong>2-line chain rule \(\to H_{kdk'd'}\approx L_{kk'}R_{dd'}\)</strong> · 1.13 PB → 134 MB</td></tr>
+        <tr><td><strong>2 · Shampoo \(-1/4\)</strong></td><td>opaque matrix roots</td><td><strong>\(\sigma_r^{-1/2}\sigma_r\sigma_r^{-1/2}=1\)</strong> → \(UV^\top\)</td></tr>
+        <tr><td><strong>3 · Unified + Muon</strong></td><td>4 incompatible operators (\(\oslash, \otimes, \operatorname{msign}\))</td><td><strong>one 4D tensor \(H_{kdk'd'}\)</strong> · 0 extra state for Muon</td></tr>
+        <tr><td><strong>4 · Newton–Schulz</strong></td><td>matrix polynomial</td><td><strong>1D map \(\phi(\sigma)\)</strong> · κ 100× → 1.7× in 5 steps</td></tr>
+        <tr><td><strong>Bonus · 3D / 4D</strong></td><td>nested \(\otimes\) + mode-\(n\) products \(\times_n\)</td><td><strong>same 1-line contraction</strong> · universal power \(-1/(2N)\)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="memblock">
+    <h3>Series so far</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Topic</th><th>Core move</th><th>Payoff</th></tr></thead>
+        <tbody>
+          <tr><td><a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a></td><td>3 rules + \(\delta_{ij}\)</td><td>no transpose guessing</td></tr>
+          <tr><td><a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a></td><td>\(D_i = O_{id}\bar O_{id}\)</td><td>fused backward in SRAM</td></tr>
+          <tr><td><a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a></td><td>CSR vs. CSC sweeps</td><td>exposes <code>atomicAdd</code> conflicts</td></tr>
+          <tr><td><a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a></td><td>absorb \(W^{UK}\) into \(W^Q\)</td><td>93.3% smaller KV cache</td></tr>
+          <tr><td><a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2</a></td><td>\(i\to(c,t)\), move parentheses</td><td>62.9 MB constant state</td></tr>
+          <tr><td><a href="../gated_deltanet/matrix_vs_tensor_gated_deltanet.html">05 · Gated DeltaNet</a></td><td>factor \(K_{ctk}\), invert \(64\times64\)</td><td>key overwrite on SSD backbone</td></tr>
+          <tr class="total"><td><strong>06 · Muon / Shampoo</strong></td><td>\(L_{kk'}R_{dd'}\) + \(\phi(\sigma)\)</td><td>4 optimizers, one line</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Verified in <a href="https://github.com/yixuantan/tensor-calculus-einstein-notation-4-ai-research/blob/main/muon/verify_muon.py" target="_blank" rel="noopener"><code>verify_muon.py</code></a> (float64 error ≤ 2e-15; BF16 NS-5 diff 3.1%). Refs: Martens &amp; Grosse 2015 (K-FAC) · Gupta et al. 2018 (Shampoo) · Vyas et al. 2024 (SOAP) · Bernstein &amp; Newhouse 2024 · Jordan 2024 (Muon) · Liu et al. 2025 (Moonlight).
+</footer>
+
+</div>
+
+<!-- ==================== TEMPLATES FOR INTERACTIVE 1 ==================== -->
+<template id="kron-chain-full">
+  <div class="crow">
+    <span class="rl">full 4D Hessian</span>
+    <div class="chain">
+      <div class="grp blocked has-tag"><span class="glabel">cannot fit in GPU memory ✗</span>
+        <div class="chip rot">\(H^{-1}_{\iF{k}\iF{d}\iS{k'}\iS{d'}}\)<span class="tag hot">\(D_{\text{in}}^2 D_{\text{out}}^2\) entries</span></div>
+        <div class="link wide"><span>\(\iS{k', d'}\)</span></div>
+        <div class="chip">\(G_{\iS{k'}\iS{d'}}\)</div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="kron-info-full">
+  <div class="eqbox">\[ \Delta W_{\iF{kd}} = (H^{-1})_{\iF{kd}\iS{k'd'}}\,G_{\iS{k'd'}} \]</div>
+  <p class="note">One curvature entry per pair of weights: \(D^4\) numbers.</p>
+</template>
+
+<template id="kron-chain-shampoo">
+  <div class="crow">
+    <span class="rl">Shampoo / K-FAC</span>
+    <div class="chain">
+      <div class="grp mergeable has-tag"><span class="glabel">separable modes · no vec() or ⊗ ✓</span>
+        <div class="chip rot">\(\iP{L^{-1/4}_{\iF{k}\iS{k'}}}\) <span class="tag muted">\(D_{\text{in}}\times D_{\text{in}}\)</span></div>
+        <div class="link"><span>\(\iS{k'}\)</span></div>
+        <div class="chip">\(G_{\iS{k'}\iS{d'}}\)</div>
+        <div class="link"><span>\(\iS{d'}\)</span></div>
+        <div class="chip rot">\(\iP{R^{-1/4}_{\iS{d'}\iF{d}}}\) <span class="tag muted">\(D_{\text{out}}\times D_{\text{out}}\)</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="kron-info-shampoo">
+  <div class="eqbox">\[ \Delta W_{\iF{kd}} = \iP{L^{-1/4}_{\iF{k}\iS{k'}}}\,G_{\iS{k'd'}}\,\iP{R^{-1/4}_{\iS{d'}\iF{d}}} \;\longleftrightarrow\; \texttt{einsum('ac,cd,bd->ab')} \]</div>
+  <p class="note">Two \(D\times D\) factors: \(D^4 \to 2D^2\). (K-FAC uses power \(-1\), Shampoo uses \(-1/4\) — derived next in Showdown 2.)</p>
+</template>
+
+<template id="kron-chain-muon">
+  <div class="crow">
+    <span class="rl">Muon (NS-5)</span>
+    <div class="chain">
+      <div class="grp mergeable has-tag"><span class="glabel">0 extra curvature state · BF16 GEMMs ✓</span>
+        <div class="chip cache">\(M_{\iF{k}\iF{d}}\)<span class="tag">momentum only</span></div>
+        <div class="link wide"><span>\(\iP{\phi^{(5)}}\)</span></div>
+        <div class="chip">\(U_{\iF{k}\iS{r}}\,\iP{\phi^{(5)}(\sigma_{\iS{r}})}\,V_{\iF{d}\iS{r}}\)<span class="tag">\(\approx U_{\iF{k}\iS{r}} V_{\iF{d}\iS{r}}\)</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="kron-info-muon">
+  <div class="eqbox">\[ X \leftarrow aX + (bXX^\top + c(XX^\top)^2)X \quad (5\times,\ \text{BF16}) \]</div>
+  <p class="note">No \(L, R\) buffers, no eigendecomposition. Only momentum \(M\) is stored.</p>
+</template>
+
+<script>
+  function setAll(open){ document.querySelectorAll('details').forEach(d => d.open = open); }
+  function typeset(el){ if (window.renderMathInElement) renderMathInElement(el, window.KOPTS); }
+  function fill(el, id){ el.innerHTML = document.getElementById(id).innerHTML; }
+
+  function fmtBytes(b){
+    if (b >= 1e15) return (b / 1e15).toFixed(2) + ' PB';
+    if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB';
+    if (b >= 1e9)  return (b / 1e9).toFixed(2) + ' GB';
+    if (b >= 1e6)  return (b / 1e6).toFixed(1) + ' MB';
+    if (b >= 1e3)  return (b / 1e3).toFixed(1) + ' KB';
+    return b.toFixed(0) + ' B';
+  }
+
+  /* ---------- Interactive 1: Memory Cliff & Kronecker Chain ---------- */
+  (function(){
+    const tabs = document.getElementById('kronTabs');
+    const chain = document.getElementById('kronChain');
+    const info = document.getElementById('kronInfo');
+    const dimRange = document.getElementById('dimRange');
+    const dimVal = document.getElementById('dimVal');
+    const ctl = document.getElementById('kronCtl');
+    let activeTab = 'shampoo';
+
+    function renderTab(){
+      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
+      fill(chain, 'kron-chain-' + activeTab);
+      fill(info, 'kron-info-' + activeTab);
+      typeset(chain); typeset(info);
+    }
+
+    function updateMem(){
+      const D = +dimRange.value;
+      dimVal.textContent = String(D);
+      ctl.querySelectorAll('button[data-d]').forEach(b => b.classList.toggle('active', +b.dataset.d === D));
+
+      const fullBytes = Math.pow(D, 4) * 4;
+      const shampBytes = 2 * D * D * 4;
+      const muonMomBytes = D * D * 2; // BF16 momentum
+      const ratio = fullBytes / shampBytes;
+      const h100Ratio = fullBytes / 80e9;
+
+      document.getElementById('pillFull').textContent = fmtBytes(fullBytes);
+      document.getElementById('memFullTxt').textContent = fmtBytes(fullBytes);
+      document.getElementById('formFull').textContent =
+        h100Ratio >= 1
+          ? `${D}⁴ × 4 B = ${fmtBytes(fullBytes)} (${Math.round(h100Ratio).toLocaleString()}× one 80 GB H100)`
+          : `${D}⁴ × 4 B = ${fmtBytes(fullBytes)} (${(100 * h100Ratio).toFixed(1)}% of an 80 GB H100)`;
+
+      const saveStr = ratio >= 1e6 ? (ratio / 1e6).toFixed(1) + 'M× smaller'
+                    : ratio >= 1e3 ? (ratio / 1e3).toFixed(1) + 'K× smaller'
+                    : ratio.toFixed(0) + '× smaller';
+      document.getElementById('pillSave').textContent = saveStr;
+      document.getElementById('memShampTxt').textContent = fmtBytes(shampBytes);
+      document.getElementById('formShamp').textContent = `2 × ${D}² × 4 B = ${fmtBytes(shampBytes)} (+ momentum)`;
+      document.getElementById('formMuon').textContent = `0 B preconditioner · ${fmtBytes(muonMomBytes)} BF16 momentum M`;
+
+      /* Log-scale bars relative to max D=8192 full Hessian (18.0 PB) */
+      const maxLog = Math.log10(Math.pow(8192, 4) * 4);
+      const minLog = 5; // 100 KB floor
+      const pct = v => Math.max(2, Math.min(100, 100 * (Math.log10(Math.max(v, 1e5)) - minLog) / (maxLog - minLog)));
+      document.getElementById('barFull').style.width = pct(fullBytes) + '%';
+      document.getElementById('barShamp').style.width = pct(shampBytes) + '%';
+      document.getElementById('barMuon').style.width = '2%';
+    }
+
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      activeTab = b.dataset.tab; renderTab();
+    });
+    ctl.addEventListener('click', e => {
+      const b = e.target.closest('button[data-d]'); if (!b) return;
+      dimRange.value = b.dataset.d; updateMem();
+    });
+    dimRange.addEventListener('input', updateMem);
+
+    renderTab();
+    updateMem();
+  })();
+
+  /* ---------- Interactive 2: Singular Value Spectrum & Newton-Schulz ---------- */
+  (function(){
+    const POLYS = {
+      quintic: { a: 3.4445, b: -4.7750, c: 2.0315, label: 'Quintic · slope 3.44 at 0' },
+      cubic:   { a: 1.5,    b: -0.5,    c: 0.0,    label: 'Cubic · slope 1.50 at 0' }
+    };
+    const N_MODES = 16;
+
+    let polyKey = 'quintic';
+    let stepT = 5;
+    let kappa = 100;
+    let animTimer = null;
+
+    const nsCtl = document.getElementById('nsCtl');
+    const kappaCtl = document.getElementById('kappaCtl');
+    const stepRange = document.getElementById('stepRange');
+    const stepVal = document.getElementById('stepVal');
+    const playBtn = document.getElementById('playBtn');
+    const svgMap = document.getElementById('svgMap');
+    const svgSpec = document.getElementById('svgSpec');
+
+    function applyPoly(x, t, p){
+      let v = x;
+      for (let i = 0; i < t; i++) v = p.a * v + p.b * v * v * v + p.c * Math.pow(v, 5);
+      return v;
+    }
+
+    function makeSpectrum(k){
+      const raw = [];
+      let sumSq = 0;
+      for (let i = 0; i < N_MODES; i++){
+        const frac = i / (N_MODES - 1);
+        const s = Math.pow(k, -frac); // 1.0 down to 1/k
+        raw.push(s);
+        sumSq += s * s;
+      }
+      const norm = Math.sqrt(sumSq);
+      return raw.map(s => s / norm);
+    }
+
+    function drawMap(p, t){
+      const W = 460, H = 254, padL = 52, padR = 16, padT = 16, padB = 38;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const maxY = 1.35;
+      const sx = x => padL + x * pw;
+      const sy = y => padT + ph * (1 - Math.min(maxY, Math.max(0, y)) / maxY);
+
+      let pts = [];
+      for (let i = 0; i <= 160; i++){
+        const x = i / 160;
+        const y = applyPoly(x, t, p);
+        pts.push(`${sx(x).toFixed(1)},${sy(y).toFixed(1)}`);
+      }
+      const dotX = 0.01;
+      const dotY = applyPoly(dotX, t, p);
+      const color = polyKey === 'quintic' ? '#0969da' : '#bc4c00';
+      const badgeX = padL + pw - 146;
+      const badgeY = H - padB - 30;
+
+      svgMap.innerHTML = `
+        <rect x="${padL}" y="${sy(1.3)}" width="${pw}" height="${(sy(0.7)-sy(1.3)).toFixed(1)}" fill="#dafbe1" opacity="0.65"/>
+        <line x1="${padL}" y1="${sy(1.0)}" x2="${W-padR}" y2="${sy(1.0)}" stroke="#1a7f37" stroke-dasharray="5,4" stroke-width="1.3"/>
+        <line x1="${padL}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" stroke="#d8dee4" stroke-dasharray="3,3" stroke-width="1.2"/>
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#8c959f" stroke-width="1"/>
+        <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#8c959f" stroke-width="1"/>
+        <text x="${padL-6}" y="${sy(1.0)+4}" text-anchor="end" class="svg-mono">1.0</text>
+        <text x="${padL-6}" y="${sy(0.5)+4}" text-anchor="end" class="svg-lbl">0.5</text>
+        <text x="${padL-6}" y="${sy(0)+4}" text-anchor="end" class="svg-lbl">0</text>
+        <text transform="rotate(-90)" x="${-(padT + ph/2)}" y="13" text-anchor="middle" class="svg-lbl">after t steps: σₜ = φ⁽ᵗ⁾(σ₀)</text>
+        <text x="${sx(0)}" y="${H-padB+15}" text-anchor="middle" class="svg-lbl">0</text>
+        <text x="${sx(0.5)}" y="${H-padB+15}" text-anchor="middle" class="svg-lbl">0.5</text>
+        <text x="${sx(1.0)}" y="${H-padB+15}" text-anchor="middle" class="svg-lbl">1.0</text>
+        <text x="${padL + pw/2}" y="${H-6}" text-anchor="middle" class="svg-lbl">initial normalized singular value σ₀</text>
+        <polyline fill="none" stroke="${color}" stroke-width="2.4" points="${pts.join(' ')}"/>
+        <circle cx="${sx(dotX).toFixed(1)}" cy="${sy(dotY).toFixed(1)}" r="4.5" fill="#cf222e" stroke="#fff" stroke-width="1.5"/>
+        <rect x="${badgeX}" y="${badgeY}" width="140" height="22" rx="4" fill="#fff" stroke="#cf222e" stroke-width="1" opacity="0.95"/>
+        <text x="${badgeX + 70}" y="${badgeY + 14.5}" text-anchor="middle" class="svg-mono" fill="#cf222e">σ₀=0.01 → ${dotY.toFixed(3)}</text>
+      `;
+    }
+
+    function drawSpectrum(spec0, specT){
+      const W = 460, H = 254, padL = 52, padR = 16, padT = 16, padB = 38;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const maxY = 1.35;
+      const sy = y => padT + ph * (1 - Math.min(maxY, Math.max(0, y)) / maxY);
+      const slot = pw / N_MODES;
+      const barW = slot * 0.66;
+      const color = polyKey === 'quintic' ? '#0969da' : '#bc4c00';
+
+      let bars = '';
+      for (let i = 0; i < N_MODES; i++){
+        const x = padL + i * slot + (slot - barW) / 2;
+        const h0 = (H - padB) - sy(spec0[i]);
+        const ht = (H - padB) - sy(specT[i]);
+        bars += `<rect x="${x.toFixed(1)}" y="${sy(specT[i]).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, ht).toFixed(1)}" rx="2" fill="${color}" opacity="0.88"/>`;
+        bars += `<rect x="${(x + barW*0.22).toFixed(1)}" y="${sy(spec0[i]).toFixed(1)}" width="${(barW*0.56).toFixed(1)}" height="${Math.max(1, h0).toFixed(1)}" rx="1" fill="#656d76" opacity="0.45"/>`;
+      }
+
+      svgSpec.innerHTML = `
+        <rect x="${padL}" y="${sy(1.3)}" width="${pw}" height="${(sy(0.7)-sy(1.3)).toFixed(1)}" fill="#dafbe1" opacity="0.65"/>
+        <line x1="${padL}" y1="${sy(1.0)}" x2="${W-padR}" y2="${sy(1.0)}" stroke="#1a7f37" stroke-dasharray="5,4" stroke-width="1.4"/>
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#8c959f" stroke-width="1"/>
+        <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#8c959f" stroke-width="1"/>
+        <text x="${padL-6}" y="${sy(1.0)+4}" text-anchor="end" class="svg-mono">1.0</text>
+        <text x="${padL-6}" y="${sy(0.5)+4}" text-anchor="end" class="svg-lbl">0.5</text>
+        <text x="${padL-6}" y="${sy(0)+4}" text-anchor="end" class="svg-lbl">0</text>
+        <text transform="rotate(-90)" x="${-(padT + ph/2)}" y="13" text-anchor="middle" class="svg-lbl">singular value σ</text>
+        ${bars}
+        <text x="${padL + 10}" y="${H-padB+16}" class="svg-lbl">r = 1 (largest)</text>
+        <text x="${W - padR}" y="${H-padB+16}" text-anchor="end" class="svg-lbl">r = 16 (smallest)</text>
+        <text x="${padL + pw/2}" y="${H-4}" text-anchor="middle" class="svg-lbl">singular mode index r</text>
+      `;
+    }
+
+    function render(){
+      const p = POLYS[polyKey];
+      nsCtl.querySelectorAll('button[data-poly]').forEach(b => b.classList.toggle('active', b.dataset.poly === polyKey));
+      kappaCtl.querySelectorAll('button[data-k]').forEach(b => b.classList.toggle('active', +b.dataset.k === kappa));
+      stepRange.value = String(stepT);
+      stepVal.textContent = `t = ${stepT}`;
+      document.getElementById('polyBadge').textContent = p.label;
+
+      const spec0 = makeSpectrum(kappa);
+      const specT = spec0.map(s => applyPoly(s, stepT, p));
+      drawMap(p, stepT);
+      drawSpectrum(spec0, specT);
+
+      const sMin = Math.min(...specT);
+      const sMax = Math.max(...specT);
+      const sMin0 = Math.min(...spec0);
+      const effKappa = sMax / Math.max(sMin, 1e-9);
+
+      document.getElementById('valKappa').textContent = effKappa < 10 ? effKappa.toFixed(2) + '×' : effKappa.toFixed(1) + '×';
+      document.getElementById('subKappa').textContent = `from ${kappa}× at t = 0`;
+      document.getElementById('valMin').textContent = sMin.toFixed(3);
+      document.getElementById('subMin').textContent = `from ${sMin0.toFixed(4)}`;
+      document.getElementById('valMax').textContent = sMax.toFixed(3);
+
+      const specBadge = document.getElementById('specBadge');
+      const statKappa = document.getElementById('statKappa');
+      if (effKappa <= 2.2){
+        specBadge.className = 'pill ok';
+        specBadge.textContent = `κ crushed to ${effKappa.toFixed(2)}×`;
+        statKappa.className = 'stat ok';
+      } else {
+        specBadge.className = 'pill bad';
+        specBadge.textContent = `κ = ${effKappa.toFixed(1)}× (still skewed)`;
+        statKappa.className = 'stat bad';
+      }
+    }
+
+    nsCtl.addEventListener('click', e => {
+      const b = e.target.closest('button[data-poly]'); if (!b) return;
+      polyKey = b.dataset.poly; render();
+    });
+    kappaCtl.addEventListener('click', e => {
+      const b = e.target.closest('button[data-k]'); if (!b) return;
+      kappa = +b.dataset.k; render();
+    });
+    stepRange.addEventListener('input', () => {
+      if (animTimer){ clearInterval(animTimer); animTimer = null; playBtn.textContent = 'Play 0 → 5'; }
+      stepT = +stepRange.value; render();
+    });
+    playBtn.addEventListener('click', () => {
+      if (animTimer){ clearInterval(animTimer); animTimer = null; playBtn.textContent = 'Play 0 → 5'; return; }
+      stepT = 0; render();
+      playBtn.textContent = 'Playing…';
+      animTimer = setInterval(() => {
+        stepT += 1;
+        render();
+        if (stepT >= 5){ clearInterval(animTimer); animTimer = null; playBtn.textContent = 'Play 0 → 5'; }
+      }, 550);
+    });
+
+    render();
+  })();
+
+  /* ---------- Static visuals: mini spectra & Hessian grids ---------- */
+  (function(){
+    const SPECS = {
+      lopsided: { v:[1,.62,.38,.24,.15,.09,.06,.04,.025,.015], c:'#ff8182' },
+      adam:     { v:[.9,.7,.55,.42,.33,.26,.2,.15,.11,.08],   c:'#d4a72c' },
+      whiten:   { v:[1,.95,.9,.86,.83,.8,.78,.76,.74,.72],    c:'#0969da' },
+      flat:     { v:[1,1,1,1,1,1,1,1,1,1],                    c:'#2da44e' }
+    };
+    document.querySelectorAll('.spec[data-spec]').forEach(el => {
+      const s = SPECS[el.dataset.spec];
+      el.innerHTML = s.v.map(h => `<i style="height:${Math.max(3, h*100)}%;background:${s.c}"></i>`).join('');
+    });
+
+    /* 3x2 weight -> 6x6 Hessian, row index (k,d) = k*2+d */
+    const Lm = [[1,.55,.3],[.55,1,.5],[.3,.5,1]];
+    const Rm = [[1,.6],[.6,1]];
+    const full = []; for (let i=0;i<36;i++) full.push(0.25 + 0.75*Math.abs(Math.sin(i*1.7+0.4)));
+    function cell(kind, a, b){
+      const ka = Math.floor(a/2), da = a%2, kb = Math.floor(b/2), db = b%2;
+      if (kind === 'full') return a === b ? 1 : full[a*6+b];
+      if (kind === 'diag') return a === b ? 1 : 0;
+      return Lm[ka][kb] * Rm[da][db];
+    }
+    const COL = { full:[207,34,46], diag:[154,103,0], kron:[26,127,55] };
+    document.querySelectorAll('.mgrid[data-grid]').forEach(el => {
+      const k = el.dataset.grid, c = COL[k];
+      let html = '';
+      for (let a=0;a<6;a++) for (let b=0;b<6;b++){
+        const v = cell(k, a, b);
+        html += v === 0
+          ? '<i style="background:#f6f8fa;border:1px solid #eaeef2"></i>'
+          : `<i style="background:rgba(${c[0]},${c[1]},${c[2]},${(0.12 + 0.88*v).toFixed(2)})"></i>`;
+      }
+      el.innerHTML = html;
+    });
+  })();
+</script>
+</body>
+</html>

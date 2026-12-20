@@ -36,18 +36,39 @@ Complete mathematical derivation of the FlashAttention backward kernel, comparin
 ### Topic 02: Sparse Attention Backward Pass (`sparse_attention/`)
 Interactive and mathematical comparison showing why $\bar{Q}$ sweeps rows (CSR), $\bar{K}/\bar{V}$ sweep columns (CSC), and how index notation reveals `atomicAdd` write conflicts hidden by matrix transposes.
 
-- **[Interactive Row-vs-Column Visualizer (`sparse_attention_rows_vs_columns.html`)](sparse_attention/sparse_attention_rows_vs_columns.html)**: Interactive $6 \times 6$ sparse mask grid demonstrating row sweeps (CSR), atomic write contention (`atomicAdd`), and lock-free column sweeps (CSC).
+- **[Interactive Row-vs-Column Visualizer (`sparse_attention_rows_vs_columns.html`)](https://yixuantan.github.io/tensor-calculus-einstein-notation-4-ai-research/sparse_attention/sparse_attention_rows_vs_columns.html)**: Interactive $6 \times 6$ sparse mask grid demonstrating row sweeps (CSR), atomic write contention (`atomicAdd`), and lock-free column sweeps (CSC).
+
+### Topic 03: DeepSeek Multi-Head Latent Attention (`mla/`)
+Matrix calculus vs. Einstein notation derivation of MLA weight absorption ($W^{UK}$ absorbed into $W^Q$) and decoupled RoPE, shrinking the KV cache by 93.3%.
+
+- **[Interactive Comparison (`matrix_vs_tensor_mla.html`)](https://yixuantan.github.io/tensor-calculus-einstein-notation-4-ai-research/mla/matrix_vs_tensor_mla.html)** · **[Verification (`verify_mla_absorption.py`)](mla/verify_mla_absorption.py)**
+
+### Topic 04: Mamba-2 & Structured State Space Duality (`mamba2/`)
+Splitting the sequence axis $i \to (c, t)$ and moving parentheses to derive chunkwise SSD in one line, unifying linear attention and SSMs with constant state memory.
+
+- **[Interactive Comparison (`matrix_vs_tensor_mamba2.html`)](https://yixuantan.github.io/tensor-calculus-einstein-notation-4-ai-research/mamba2/matrix_vs_tensor_mamba2.html)** · **[Verification (`verify_mamba2_ssd.py`)](mamba2/verify_mamba2_ssd.py)**
+
+### Topic 05: Gated DeltaNet & the WY Trick (`gated_deltanet/`)
+Index-notation derivation of Gated DeltaNet's Householder-like key overwrite and chunkwise WY representation, solving independent $64\times 64$ lower-triangular systems on the SSD backbone.
+
+- **[Interactive Comparison (`matrix_vs_tensor_gated_deltanet.html`)](https://yixuantan.github.io/tensor-calculus-einstein-notation-4-ai-research/gated_deltanet/matrix_vs_tensor_gated_deltanet.html)**
+
+### Topic 06: Muon, Shampoo & K-FAC — Second-Order Optimizers (`muon/`)
+Factoring the 4th-order Hessian $H_{kdk'd'} \approx L_{kk'} R_{dd'}$ without $\operatorname{vec}(\cdot)$ or $\otimes$ flip traps, proving single-step Shampoo $= UV^\top$, unifying four generations of optimizers under one 4D tensor, and collapsing 5-step BF16 Newton–Schulz into a 1D singular-value map $\phi(\sigma)$.
+
+- **[Interactive Comparison (`matrix_vs_tensor_muon.html`)](https://yixuantan.github.io/tensor-calculus-einstein-notation-4-ai-research/muon/matrix_vs_tensor_muon.html)** · **[Verification (`verify_muon.py`)](muon/verify_muon.py)**
 
 ---
 
-## 🗺️ Roadmap / Upcoming Topics
+## 🗺️ Series Roadmap
 
+- [x] **00. Einstein Notation Foundations**: 3 rules, Kronecker delta $\delta_{ij}$ backprop, and Linear Attention.
 - [x] **01. FlashAttention**: Exact backward pass, row reduction $D_i$, and on-chip SRAM lifecycle.
 - [x] **02. Sparse Attention**: Masking $M_{ij}$, CSR vs. CSC schedules, and hardware write-conflict analysis.
-- [ ] **03. Rotary Position Embeddings (RoPE)**: Tensor contractions, complex vector space isomorphism, and head-wise rotations.
-- [ ] **04. Normalization Layers**: LayerNorm and RMSNorm adjoint derivations in index notation.
-- [ ] **05. GQA & MQA**: Grouped-query and multi-query attention tensor projections and memory reuse.
-- [ ] **06. SwiGLU & Feedforward Blocks**: Fused elementwise gate gradients in Einstein notation.
+- [x] **03. DeepSeek MLA**: Latent KV compression and weight absorption.
+- [x] **04. Mamba-2 (SSD)**: Chunkwise duality via index splitting $i \to (c, t)$.
+- [x] **05. Gated DeltaNet**: Delta rule key overwrite and chunkwise WY representation.
+- [x] **06. Muon / Shampoo / K-FAC**: 4th-order curvature tensors, Kronecker factorization, and 5-step Newton–Schulz.
 
 ---
 
