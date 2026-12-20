@@ -545,8 +545,12 @@
     <div class="cell">
       <p><strong>K-FAC</strong>: split one 4D expectation into two 2D ones.</p>
       \[ \mathbb{E}[X_{\iF{k}}\bar Y_{\iF{d}} X_{\iS{k'}}\bar Y_{\iS{d'}}] \approx \iP{\mathbb{E}[X_{\iF{k}}X_{\iS{k'}}]}\;\iP{\mathbb{E}[\bar Y_{\iF{d}}\bar Y_{\iS{d'}}]} \]
-      <p><strong>Shampoo</strong> (1-step limit, \(L = GG^\top\)): plug in \(G_{\iF{kd}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}V_{\iF{d}\iS{r}}\).</p>
-      \[ \iP{L^{-1/4}_{\iF{k}\iS{k'}}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{-1/2}U_{\iS{k'r}}, \qquad \iP{R^{-1/4}_{\iS{d'}\iF{d}}} = V_{\iS{d'r}}\sigma_{\iS{r}}^{-1/2}V_{\iF{d}\iS{r}} \]
+      <p><strong>Shampoo</strong> (1-step limit, \(L = GG^\top,\; R = G^\top G\)): plug in \(G_{\iF{kd}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}V_{\iF{d}\iS{r}}\) (middle \(V_{dr}V_{ds}=\delta_{rs}\) cancels):</p>
+      \[ \begin{gathered}
+        \iP{L_{\iF{k}\iS{k'}}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{2}U_{\iS{k'r}}, \qquad \iP{R_{\iS{d'}\iF{d}}} = V_{\iS{d'r}}\sigma_{\iS{r}}^{2}V_{\iF{d}\iS{r}} \\
+        L^p G R^p:\;\; 2p + 1 + 2p = 0 \;\Longrightarrow\; \mathbf{p = -1/4} \\
+        \iP{L^{-1/4}_{\iF{k}\iS{k'}}} = U_{\iF{k}\iS{r}}\sigma_{\iS{r}}^{-1/2}U_{\iS{k'r}}, \qquad \iP{R^{-1/4}_{\iS{d'}\iF{d}}} = V_{\iS{d'r}}\sigma_{\iS{r}}^{-1/2}V_{\iF{d}\iS{r}}
+      \end{gathered} \]
       <div class="cancel">
         <span class="cx">\(\iP{\sigma_r^{-1/2}}\)</span><span class="cop">·</span>
         <span class="cx mid">\(\sigma_r\)</span><span class="cop">·</span>
