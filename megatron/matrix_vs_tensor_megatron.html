@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Megatron-LM &amp; 5D Parallelism · Matrix Calculus vs. Einstein Notation Tensor Calculus</title>
+<script>
+  /* KaTeX options shared by the page and the interactive widgets.
+     \iF = free index (blue), \iS = summed index (orange),
+     \iP = free GPU shard rank p (purple, 0 comm),
+     \iC = summed/conflicting GPU rank p (bold red, collective!),
+     \iR = collective / operator highlight (red). */
+  window.KOPTS = {
+    delimiters: [{left:'\\[', right:'\\]', display:true}, {left:'\\(', right:'\\)', display:false}],
+    throwOnError: false,
+    macros: {
+      "\\iF": "{\\color{##0969da}{#1}}",
+      "\\iS": "{\\color{##bc4c00}{#1}}",
+      "\\iP": "{\\color{##8250df}{#1}}",
+      "\\iC": "{\\color{##cf222e}{\\mathbf{#1}}}",
+      "\\iR": "{\\color{##cf222e}{#1}}"
+    }
+  };
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, window.KOPTS);"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text:#1f2328; --muted:#656d76; --faint:#8c959f;
+    --line:#d8dee4; --line-soft:#eaeef2; --panel:#f6f8fa; --accent:#0969da;
+    --ok:#1a7f37; --ok-bg:#dafbe1; --hot:#cf222e; --hot-bg:#ffebe9;
+    --sum:#bc4c00; --warn:#9a6700; --warn-bg:#fff8c5;
+    --shard:#8250df; --shard-bg:#fbefff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#fff;color:var(--text);line-height:1.55;font-size:15px}
+  .wrap{max-width:1320px;margin:0 auto;padding:40px 32px 64px}
+
+  /* Top topic navigation */
+  .topnav{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+  .topnav a{font-size:12.5px;font-weight:500;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 10px;transition:all .15s}
+  .topnav a:hover{border-color:var(--accent);color:var(--accent)}
+  .topnav a.active{background:var(--panel);color:var(--text);border-color:var(--text);font-weight:600}
+
+  /* Header */
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+  header h1{font-size:25px;font-weight:700;letter-spacing:-.015em}
+  header p{color:var(--muted);margin-top:6px;font-size:14px;max-width:900px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .controls button{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+  .controls button:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* Sticky column titles */
+  .colhead{position:sticky;top:0;z-index:5;background:#fff;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:28px}
+  .colhead div{padding:14px 20px;font-weight:600;font-size:14px;letter-spacing:.01em}
+  .colhead div > span{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .colhead div:first-child{border-right:1px solid var(--line)}
+
+  /* Step section */
+  section.step{margin-bottom:38px}
+  .step-title{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .step-num{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 8px;white-space:nowrap}
+  .step-title h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .subhead{font-size:14.5px;font-weight:600;color:var(--text);margin:16px 0 8px;display:flex;align-items:center;gap:8px}
+  .subhead .tag-mini{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:4px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .cell{padding:16px 20px;min-width:0}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell p{margin:6px 0}
+  .cell ul{margin:4px 0 4px 18px}
+  .cell li{margin:3px 0}
+  .ops{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .ops b{font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin-right:6px}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:.55em 0}
+  .note{color:var(--muted);font-size:13px}
+  .bad{color:var(--hot)}
+  .good{color:var(--ok)}
+  .shard{color:var(--shard)}
+  .center{text-align:center}
+  code{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:var(--panel);border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+  th .katex,.crow .rl .katex{text-transform:none}
+
+  .rule{margin-top:12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px 16px;background:#fff;font-size:14.5px}
+  .rule b{font-weight:600}
+  .rule.shard-rule{border-left-color:var(--shard)}
+
+  /* Expandable panels */
+  details{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  details > summary{list-style:none;cursor:pointer;padding:10px 16px;font-size:13.5px;font-weight:500;color:var(--accent);user-select:none}
+  details > summary::-webkit-details-marker{display:none}
+  details > summary::before{content:'▸';display:inline-block;width:16px;transition:transform .15s}
+  details[open] > summary::before{transform:rotate(90deg)}
+  details[open] > summary{border-bottom:1px solid var(--line)}
+  details.faq{border-left:3px solid var(--accent)}
+  details.faq > summary{background:#f8fbff}
+  .dbody{padding:12px 20px 14px;font-size:14px}
+  .dbody p{margin:6px 0}
+  .dbody ul{margin:4px 0 4px 18px}
+  .dbody li{margin:4px 0}
+
+  /* Two-column sub-steps inside details */
+  .sub{display:grid;grid-template-columns:180px 1fr;gap:8px 16px;align-items:baseline;margin:6px 0}
+  .sub .sl{font-size:12.5px;font-weight:600;color:var(--muted)}
+  .sub .sr{min-width:0}
+
+  /* Tables */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid var(--line-soft);padding:10px 14px;text-align:left;vertical-align:middle}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:var(--panel);border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:none}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:hidden;overflow-x:auto}
+  tr.total td{background:var(--ok-bg);font-weight:600}
+  tr.subrow td{background:var(--panel);color:var(--muted);font-size:13px}
+  .memblock{margin-top:20px}
+  .memblock h3{font-size:15px;font-weight:600;margin-bottom:8px}
+  table.sym td:first-child{white-space:nowrap}
+  table.mini-tbl{font-size:13px;margin:8px 0}
+  table.mini-tbl th,table.mini-tbl td{padding:6px 10px}
+
+  /* Hero section */
+  .hero{border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0 14px;background:var(--panel)}
+  .hero-q{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin-bottom:12px}
+  .prim-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .prim{background:#fff;border:1px solid var(--line);border-top:3px solid;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;min-width:0}
+  .prim.ar{border-top-color:var(--hot)}
+  .prim.ag{border-top-color:var(--accent)}
+  .prim.rs{border-top-color:var(--sum)}
+  .prim.a2a{border-top-color:var(--shard)}
+  .prim-name{font-family:'JetBrains Mono',monospace;font-size:13.5px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+  .prim-act{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap}
+  .prim.ar .prim-act{background:var(--hot-bg);color:var(--hot)}
+  .prim.ag .prim-act{background:#ddf4ff;color:var(--accent)}
+  .prim.rs .prim-act{background:#fff1e5;color:var(--sum)}
+  .prim.a2a .prim-act{background:var(--shard-bg);color:var(--shard)}
+  .prim-eq{margin:8px 0 6px;font-size:13.5px;text-align:center;min-height:28px;overflow-x:auto}
+  .prim-desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:8px}
+  .prim-cost{margin-top:auto;padding-top:6px;border-top:1px solid var(--line-soft);font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--text)}
+
+  .vs3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;font-size:13px;color:var(--muted)}
+  .vs3 > div{background:#fff;border:1px solid var(--line);border-radius:6px;padding:9px 12px;min-width:0}
+  .tag-b{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;margin-right:6px;border:1px solid}
+  .tag-b.free{color:var(--accent);background:#ddf4ff;border-color:var(--accent)}
+  .tag-b.summed{color:var(--hot);background:var(--hot-bg);border-color:var(--hot)}
+  .tag-b.dual{color:var(--shard);background:var(--shard-bg);border-color:var(--shard)}
+
+  /* Roadmap */
+  .roadmap{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:0 0 22px;justify-content:center}
+  .rm{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--text);border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:8px 14px;min-width:190px;font-size:13px;background:#fff}
+  .rm:hover{background:var(--panel)}
+  .rm b{font-weight:600}
+  .rm em{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:12px}
+  .rm.tp{border-left-color:var(--hot)} .rm.tp em{color:var(--hot)}
+  .rm.sp{border-left-color:var(--sum)} .rm.sp em{color:var(--sum)}
+  .rm.dp{border-left-color:var(--ok)} .rm.dp em{color:var(--ok)}
+  .rm.cp{border-left-color:var(--shard)} .rm.cp em{color:var(--shard)}
+  .rm-n{font-size:11px;font-weight:700;color:var(--muted)}
+  .rm-arrow{align-self:center;color:var(--faint);font-size:18px}
+
+  /* Duel & Callout boxes */
+  .qbox{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:6px;background:var(--warn-bg);border:1px solid #d4a72c;color:var(--warn);font-size:13.5px;font-weight:500}
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+  .duel-c{border:1px solid;border-radius:8px;padding:12px 16px}
+  .duel-c.warn{border-color:#d4a72c;background:var(--warn-bg)}
+  .duel-c.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .duel-c.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .dl{font-size:12.5px;font-weight:600;color:var(--muted)}
+  .dv{font-size:17px;font-weight:700;font-family:'JetBrains Mono',monospace;margin:4px 0}
+  .duel-c.warn .dv{color:var(--warn)} .duel-c.ok .dv{color:var(--ok)} .duel-c.bad .dv{color:var(--hot)}
+  .dn{font-size:12.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+
+  /* ---------- Interactive widgets ---------- */
+  .widget{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .tabs button{font:inherit;font-size:13.5px;font-weight:500;color:var(--muted);background:transparent;border:none;border-right:1px solid var(--line);padding:11px 18px;cursor:pointer}
+  .tabs button.active{background:#fff;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+  .tabs button:hover{color:var(--accent)}
+  .wtop{padding:18px 24px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .winfo{padding:18px 24px}
+  .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);min-height:30px}
+  .ctl button{font:inherit;font-size:12.5px;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+  .ctl button:hover{border-color:var(--accent);color:var(--accent)}
+  .ctl button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ctl button:disabled{opacity:.42;cursor:not-allowed}
+  .ctl .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .ctl b{color:var(--text);font-family:'JetBrains Mono',monospace}
+
+  /* Index chain inside Widget 1 */
+  .chain{display:flex;align-items:center;flex-wrap:nowrap;padding:30px 4px 26px;min-height:108px}
+  .chip{position:relative;border:1px solid var(--line);border-radius:6px;padding:8px 11px;background:#fff;font-size:15px;white-space:nowrap}
+  .chip.comm{border:2px solid var(--hot);background:var(--hot-bg)}
+  .chip.free{border:2px solid var(--ok);background:var(--ok-bg)}
+  .chip.sharded{border:2px solid var(--shard);background:var(--shard-bg)}
+  .chip .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-21px;font-size:11px;font-weight:600;color:var(--ok);white-space:nowrap}
+  .chip .tag.muted{color:var(--muted)}
+  .chip .tag.hot{color:var(--hot)}
+  .chip .tag.shard{color:var(--shard)}
+  .link{width:46px;height:2px;background:#c9d1d9;position:relative;flex:none}
+  .link.med{width:64px}
+  .link.wide{width:84px}
+  .link.comm-link{background:var(--hot);height:3px}
+  .link.split-link{background:var(--sum);height:3px}
+  .link > span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;color:var(--muted)}
+  .link.comm-link > span{color:var(--hot)}
+  .link.split-link > span{color:var(--sum)}
+  .grp{position:relative;display:flex;align-items:center;border:2px dashed var(--line);border-radius:9px;padding:7px}
+  .grp.has-tag{padding:8px 12px 26px 12px}
+  .grp .glabel{position:absolute;top:-23px;left:6px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .grp.ok-grp{border-color:var(--ok);background:rgba(26,127,55,.04)}
+  .grp.ok-grp .glabel{color:var(--ok)}
+  .grp.comm-grp{border-color:var(--hot);background:rgba(207,34,46,.04)}
+  .grp.comm-grp .glabel{color:var(--hot)}
+  .grp.split-grp{border-color:var(--sum);background:rgba(188,76,0,.04)}
+  .grp.split-grp .glabel{color:var(--sum)}
+  .crow{display:flex;align-items:center;gap:14px}
+  .crow + .crow{margin-top:4px;border-top:1px dashed var(--line-soft);padding-top:4px}
+  .crow .rl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;width:118px;flex:none}
+
+  /* 4-GPU mini fabric diagram */
+  .fabric-wrap{margin-top:12px;display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start}
+  .fabric-wrap > *{min-width:0}
+  .gpu-box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel);min-width:0}
+  .gpu-box h4{font-size:12.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+  .gpu-box svg{width:100%;height:auto;display:block}
+  .svg-lbl{font-family:'Inter',sans-serif;font-size:11px;fill:#656d76}
+  .svg-mono{font-family:'JetBrains Mono',monospace;font-size:10.5px;fill:#1f2328}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+  .legend > span{display:inline-flex;align-items:center;gap:6px}
+  .legend b{font-family:'JetBrains Mono',monospace;font-size:13px}
+  .legend i{display:inline-block;width:14px;height:10px;border-radius:2px}
+
+  .info h3{font-size:15px;font-weight:600;margin-bottom:6px}
+  .info p{margin:8px 0;font-size:14px}
+  .eqbox{background:var(--panel);border:1px solid var(--line-soft);border-radius:6px;padding:6px 14px;margin:8px 0;overflow-x:auto}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .stat{border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-width:190px;flex:1 1 190px;background:#fff}
+  .stat > span{display:block;font-size:12px;color:var(--muted);font-weight:600}
+  .stat b{display:block;font-size:18px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px}
+  .stat em{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.bad{border-color:var(--hot);background:var(--hot-bg)}
+  .stat.bad b{color:var(--hot)}
+  .stat.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .stat.ok b{color:var(--ok)}
+  .stat.warn{border-color:#d4a72c;background:var(--warn-bg)}
+  .stat.warn b{color:var(--warn)}
+
+  /* Simulator grid & bars (Widget 2) */
+  .cfg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 18px;margin-top:12px}
+  .cfg-item{background:#fff;border:1px solid var(--line);border-radius:6px;padding:9px 12px;min-width:0}
+  .cfg-hdr{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:6px;gap:6px}
+  .cfg-hdr strong{color:var(--text)}
+  .cfg-hdr .axis-tag{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--shard);font-weight:600}
+  .cfg-btns{display:flex;gap:4px;flex-wrap:wrap}
+  .cfg-btns button{font:inherit;font-size:12px;font-family:'JetBrains Mono',monospace;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--text);cursor:pointer}
+  .cfg-btns button:hover{border-color:var(--accent);color:var(--accent)}
+  .cfg-btns button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .cfg-btns button:disabled{opacity:.38;cursor:not-allowed}
+
+  .simgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+  .simcard{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff;min-width:0}
+  .simcard.ok{border-color:var(--ok);background:rgba(26,127,55,.03)}
+  .simcard.bad{border-color:var(--hot);background:rgba(207,34,46,.03)}
+  .simcard.warn{border-color:#d4a72c;background:rgba(154,103,0,.03)}
+  .simcard h4{font-size:14px;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .simrow{margin:9px 0 4px}
+  .simmeta{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:4px;gap:8px}
+  .simmeta strong{color:var(--text);font-family:'JetBrains Mono',monospace}
+  .bar{height:18px;background:var(--panel);border:1px solid var(--line);border-radius:5px;overflow:hidden;position:relative}
+  .bar i{display:block;height:100%;transition:width .2s}
+  .bar i.hot{background:#ff8182}
+  .bar i.ok{background:#2da44e}
+  .bar i.acc{background:var(--accent)}
+  .bar i.shd{background:var(--shard)}
+  .bar i.wrn{background:#d4a72c}
+  .bar-limit{position:absolute;top:0;bottom:0;border-left:2px dashed var(--hot);z-index:2;pointer-events:none}
+  .simformula{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted);margin-top:3px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .pill.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .pill.bad{background:var(--hot-bg);border-color:var(--hot);color:var(--hot)}
+  .pill.warn{background:var(--warn-bg);border-color:#d4a72c;color:var(--warn)}
+
+  /* Code box for GSPMD / DTensor bridge */
+  .codegrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  .codegrid > div{display:flex;flex-direction:column;min-width:0}
+  pre.codebox{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.55;overflow-x:auto;color:var(--text);flex:1;max-width:100%}
+  .codehdr{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+
+  footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  footer a{color:var(--accent)}
+
+  /* Acronyms at a glance (Step 0) */
+  .acro-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .acro{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 11px;font-size:12.5px;line-height:1.45;min-width:0}
+  .acro b{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--text);margin-right:4px}
+  .acro span.full{font-weight:600;color:var(--text)}
+  .acro em{display:block;font-style:normal;color:var(--muted);margin-top:2px;font-size:12px}
+  .acro-pp{margin-top:8px;font-size:12.5px;color:var(--muted)}
+  .acro-pp b{font-family:'JetBrains Mono',monospace;color:var(--text)}
+
+  @media (max-width:960px){
+    .prim-grid{grid-template-columns:repeat(2,1fr)}
+    .cfg-grid,.acro-grid{grid-template-columns:repeat(2,1fr)}
+    .fabric-wrap{grid-template-columns:1fr}
+  }
+  @media (max-width:900px){
+    .wrap{padding:24px 16px 48px}
+    .pair,.colhead,.simgrid,.vs3,.duel,.codegrid{grid-template-columns:1fr}
+    .cell + .cell{border-left:none;border-top:1px solid var(--line-soft)}
+    .colhead{position:static}
+    .crow{flex-direction:column;align-items:flex-start;gap:4px}
+    .crow .rl{width:auto}
+    .sub{grid-template-columns:1fr}
+    .rm{min-width:0;flex:1 1 40%}
+    .rm-arrow{display:none}
+    .hero{padding:14px}
+  }
+  @media (max-width:600px){
+    .prim-grid,.cfg-grid,.acro-grid{grid-template-columns:1fr}
+    .tabs button{flex:1 1 100%;text-align:left;border-right:none;border-bottom:1px solid var(--line)}
+    .tabs button:last-child{border-bottom:none}
+    .wtop,.winfo{padding:14px 14px}
+    .cell{padding:14px 14px}
+    .rule{padding:10px 12px}
+    .stat{min-width:0;flex:1 1 100%}
+  }
+
+  /* Recording highlight cursor / laser pointer (hotkey: H) */
+  .controls button.rec-on{background:#fff8c5;border-color:#d4a72c;color:#9a6700;font-weight:600}
+  .controls button.rec-laser{background:var(--hot-bg);border-color:var(--hot);color:var(--hot);font-weight:600}
+  #recCursor{position:fixed;top:0;left:0;pointer-events:none;z-index:9999;border-radius:50%;opacity:0;will-change:transform;transition:opacity .12s}
+  #recCursor.halo{width:46px;height:46px;margin:-23px 0 0 -23px;background:rgba(250,204,21,.34);border:2px solid rgba(217,119,6,.82);mix-blend-mode:multiply;opacity:1}
+  #recCursor.laser{width:14px;height:14px;margin:-7px 0 0 -7px;background:rgba(207,34,46,.92);box-shadow:0 0 0 4px rgba(207,34,46,.24),0 0 12px rgba(207,34,46,.55);opacity:1}
+  .rec-ripple{position:fixed;top:0;left:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;z-index:9998;border:2.5px solid var(--accent);animation:recRip .38s ease-out forwards}
+  .rec-ripple.laser{border-color:var(--hot)}
+  @keyframes recRip{0%{transform:translate3d(var(--rx),var(--ry),0) scale(.6);opacity:.95}100%{transform:translate3d(var(--rx),var(--ry),0) scale(3.2);opacity:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="topnav">
+  <a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a>
+  <a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a>
+  <a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a>
+  <a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a>
+  <a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2 (SSD)</a>
+  <a href="../gated_deltanet/matrix_vs_tensor_gated_deltanet.html">05 · Gated DeltaNet</a>
+  <a href="../muon/matrix_vs_tensor_muon.html">06 · Muon / Shampoo</a>
+  <a href="matrix_vs_tensor_megatron.html" class="active">07 · Megatron / 5D</a>
+</nav>
+
+<header>
+  <div>
+    <h1>Megatron-LM &amp; 5D Parallelism, Derived Two Ways</h1>
+    <p>Split any axis into (GPU rank \(p\), local slice): a free \(p\) needs zero communication, a summed \(p\) triggers <code>All-Reduce</code>. Two index laws replace \(f, g, \bar{f}, \bar{g}\) and unify TP, SP, DP, FSDP, CP, and EP.</p>
+  </div>
+  <div class="controls">
+    <button id="recBtn" title="Cycle recording cursor highlight (hotkey: H)">Cursor: Off (H)</button>
+    <button onclick="setAll(true)">Expand all</button>
+    <button onclick="setAll(false)">Collapse all</button>
+  </div>
+</header>
+
+<!-- ============================================================ HERO -->
+<section class="hero">
+  <div class="hero-q">Every distributed collective is an operation on the sharded GPU axis \(p\)</div>
+  <div class="prim-grid">
+    <div class="prim ar">
+      <div class="prim-name"><span>All-Reduce</span><span class="prim-act">sum out \(p\)</span></div>
+      <div class="prim-eq">\((\iC{p},\,\iS{\tilde{h}}) \;\longrightarrow\; \text{replicated}\)</div>
+      <div class="prim-desc">Each GPU holds a local partial sum; add across all \(P\) GPUs so everyone gets the full total.</div>
+      <div class="prim-cost">Ring traffic: \(2\frac{P-1}{P} M\) / GPU</div>
+    </div>
+    <div class="prim ag">
+      <div class="prim-name"><span>All-Gather</span><span class="prim-act">drop \(p\)</span></div>
+      <div class="prim-eq">\((\iP{p},\,\iF{\tilde{s}}) \;\longrightarrow\; \iF{s}\)</div>
+      <div class="prim-desc">Concatenate each GPU's \(1/P\) slice along one axis back into the full unsharded tensor.</div>
+      <div class="prim-cost">Ring traffic: \(\frac{P-1}{P} M\) / GPU</div>
+    </div>
+    <div class="prim rs">
+      <div class="prim-name"><span>Reduce-Scatter</span><span class="prim-act">sum + re-shard</span></div>
+      <div class="prim-eq">\((\iC{p},\,\iS{\tilde{h}}) \;\longrightarrow\; (\iP{p},\,\iF{\tilde{s}})\)</div>
+      <div class="prim-desc">Sum across GPUs and immediately hand each GPU only its \(1/P\) slice of another axis. Half of <code>AR</code>.</div>
+      <div class="prim-cost">Ring traffic: \(\frac{P-1}{P} M\) / GPU</div>
+    </div>
+    <div class="prim a2a">
+      <div class="prim-name"><span>All-to-All</span><span class="prim-act">swap \(p\)'s axis</span></div>
+      <div class="prim-eq">\((\iP{p},\,\iF{\tilde{s}},\,\iF{e}) \;\longleftrightarrow\; (\iF{s},\,\iP{p},\,\iF{\tilde{e}})\)</div>
+      <div class="prim-desc">Move GPU rank \(p\) from one tensor axis (tokens \(s\)) onto another (heads \(n\) or experts \(e\)).</div>
+      <div class="prim-cost">Traffic: \(\frac{P-1}{P} M\) / GPU</div>
+    </div>
+  </div>
+  <div class="vs3">
+    <div><span class="tag-b free">Law 1 · Free \(p\)</span> Shard a <strong style="color:var(--accent)">blue</strong> free index \(\implies\) <strong>0 communication</strong> (local slice stays sharded).</div>
+    <div><span class="tag-b summed">Law 2 · Summed \(p\)</span> Shard an <strong style="color:var(--sum)">orange</strong> summed index \(\implies\) \(\sum_h = \sum_{\iC{p}}\sum_{\iS{\tilde{h}}}\) forces <strong><code>All-Reduce</code></strong>.</div>
+    <div><span class="tag-b dual">Duality · Backprop</span> Differentiation flips free \(\leftrightarrow\) summed, so forward/backward collectives are <strong>automatic duals</strong>.</div>
+  </div>
+  <details class="faq" style="margin-top:12px">
+    <summary>Worked 4-GPU example: why Ring <code>All-Reduce</code> = <code>Reduce-Scatter</code> + <code>All-Gather</code> costs \(2\frac{P-1}{P}M\)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Setup (\(P=4,\ M=4\text{ MB}\))</span>
+        <div class="sr">Arrange \(P=4\) GPUs in a ring (\(\text{GPU }0 \to 1 \to 2 \to 3 \to 0\)). Each GPU holds an \(M = 4\text{ MB}\) partial tensor split into \(P=4\) equal chunks \([A, B, C, D]\) of size \(M/P = \mathbf{1\text{ MB}}\) each.</div>
+        <span class="sl">Phase 1 · <code>Reduce-Scatter</code></span>
+        <div class="sr">Run \(P-1 = 3\) hops: in each hop, every GPU sends <strong>1 chunk</strong> (\(1\text{ MB}\)) to its right neighbor and <em>adds</em> the chunk received from its left neighbor into its local buffer. After 3 hops, GPU 0 holds the complete sum \(A = A_0+A_1+A_2+A_3\), GPU 1 holds complete \(B\), GPU 2 holds \(C\), and GPU 3 holds \(D\). Traffic per GPU: \((P-1)\times\frac{M}{P} = \frac{P-1}{P}M = \mathbf{3\text{ MB}}\).</div>
+        <span class="sl">Phase 2 · <code>All-Gather</code></span>
+        <div class="sr">Each GPU now owns 1 finished chunk and still needs the other 3. Run \(P-1 = 3\) more hops: each hop, every GPU forwards 1 finished chunk (\(1\text{ MB}\)) clockwise (copy only, no addition). After 3 hops, all 4 GPUs hold the full \([A, B, C, D]\). Traffic per GPU: \((P-1)\times\frac{M}{P} = \frac{P-1}{P}M = \mathbf{3\text{ MB}}\).</div>
+        <span class="sl">Total &amp; scaling bound</span>
+        <div class="sr">\[ \text{Ring }\texttt{All-Reduce}\text{ / GPU} \;=\; \underbrace{\frac{P-1}{P}M}_{\texttt{Reduce-Scatter}} \;+\; \underbrace{\frac{P-1}{P}M}_{\texttt{All-Gather}} \;=\; \mathbf{2\frac{P-1}{P}M} \quad (= 6\text{ MB}) \] Because \(\frac{P-1}{P} &lt; 1\) for <em>any</em> cluster size (even \(P = 1000\)), per-GPU traffic is <strong>capped at \(2M\)</strong> — the theoretical bandwidth lower bound, independent of \(P\).</div>
+      </div>
+    </div>
+  </details>
+  <details class="faq" style="margin-top:8px">
+    <summary>What about Pipeline Parallelism (PP)? (Layer depth \(L\) vs. intra-layer tensor axes)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Why PP is separate</span>
+        <div class="sr"><strong>DP, TP, SP, CP, EP</strong> all shard the 5 intra-layer tensor axes \((b, s, h, d, e)\) across GPU mesh dimensions and use <em>collective</em> communication. <strong>Pipeline Parallelism (PP)</strong> instead splits the <em>layer depth</em> \(L\) across stages using point-to-point <code>Send/Recv</code>; its bottleneck is scheduling pipeline bubbles (1F1B / ZeroBubble / DualPipe), not tensor contraction.</div>
+        <span class="sl">5D thesis in one line</span>
+        <div class="sr">Every intra-layer parallelism strategy is simply choosing which axis of the Transformer tensor \((b, s, h/n, d, e)\) is sharded across GPU rank \(p\).</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ ROADMAP -->
+<section class="roadmap">
+  <a class="rm tp" href="#s1"><span class="rm-n">1</span><b>Tensor Parallel (TP)</b><span>shard \(h \to (p,\tilde{h})\)</span><em>kills \(f, g\)</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm sp" href="#s2"><span class="rm-n">2</span><b>Sequence Parallel (SP)</b><span>split <code>AR = RS + AG</code></span><em>\(1/P\) act mem, +0 B</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm dp" href="#s3"><span class="rm-n">3</span><b>Data &amp; FSDP (DP / ZeRO-3)</b><span>shard \(b\) (+ shard \(W\))</span><em>\(1/P\) model state</em></a>
+  <span class="rm-arrow">→</span>
+  <a class="rm cp" href="#s4"><span class="rm-n">4</span><b>Context &amp; Expert (CP / EP)</b><span>nonlinear + routed</span><em>Online + A2A</em></a>
+</section>
+
+<div class="colhead">
+  <div>Matrix / Paper Notation<span><code>Column/RowParallel</code>, conjugate ops \(f, g, \bar{f}, \bar{g}\), ZeRO tables</span></div>
+  <div>Einstein Index Sharding<span>split axis \(\to (p,\text{slice})\), read index color, done</span></div>
+</div>
+
+<!-- ============================================================ STEP 0 -->
+<section class="step" id="s0">
+  <div class="step-title"><span class="step-num">Step 0</span><h2>Acronyms, Notation &amp; Color Laws</h2></div>
+  <div class="acro-grid">
+    <div class="acro"><b>TP</b><span class="full">Tensor Parallelism</span><em>splits intra-layer weights along hidden \(h\) or heads \(n\)</em></div>
+    <div class="acro"><b>SP</b><span class="full">Sequence Parallelism</span><em>splits LayerNorm / Dropout activations along sequence \(s\)</em></div>
+    <div class="acro"><b>DP</b><span class="full">Data Parallelism (DDP)</span><em>replicates weights; splits training samples along batch \(b\)</em></div>
+    <div class="acro"><b>FSDP</b><span class="full">Fully Sharded DP (ZeRO-3)</span><em>splits batch \(b\) and shards weights, grads &amp; optimizer states</em></div>
+    <div class="acro"><b>CP</b><span class="full">Context Parallelism</span><em>splits long-context Attention along sequence \(s\) (Ring Attn)</em></div>
+    <div class="acro"><b>EP</b><span class="full">Expert Parallelism</span><em>splits MoE experts along expert axis \(e\) across GPUs</em></div>
+  </div>
+  <p class="acro-pp" style="margin-bottom:12px">Also mentioned: <b>PP</b> (Pipeline Parallelism) splits <em>layer depth</em> \(L\) across stages with P2P <code>Send/Recv</code> · Collective shorthands: <b>AR</b> = <code>All-Reduce</code>, <b>AG</b> = <code>All-Gather</code>, <b>RS</b> = <code>Reduce-Scatter</code>, <b>A2A</b> = <code>All-to-All</code>.</p>
+  <div class="tablewrap">
+    <table class="sym">
+      <thead><tr><th>Symbol</th><th>Axis / Range</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>\(b,\ s,\ d/k,\ h/n,\ e\)</td><td>\(B,\ S,\ D,\ H_{\text{ffn}}/N_h,\ E\)</td><td>the 5 Transformer axes: batch · single sequence · output/input width · MLP hidden / attn heads · MoE experts</td></tr>
+        <tr><td>\(i,\ j\;\; (j \le i)\)</td><td>\(i, j \in [1, S]\)</td><td>causal / pairwise attention: <strong>current</strong> query token \(i\) attending to <strong>previous</strong> key-value token \(j\)</td></tr>
+        <tr><td>\(\iP{p},\ \iF{\tilde{x}}\)</td><td>\(p \in \{0,\dots,P-1\}\)</td><td>GPU rank \(p\) paired with a <strong>free</strong> local slice \(\tilde{x}\) (size \(X/P\)): <strong>0 communication</strong></td></tr>
+        <tr><td>\(\iC{p},\ \iS{\tilde{x}}\)</td><td>summed over \(p\) &amp; \(\tilde{x}\)</td><td>GPU rank \(p\) paired with a <strong>summed</strong> slice (or colliding across two operands): <strong>collective alarm</strong></td></tr>
+        <tr><td>\(X_{\iF{bsk}},\ W^{(1)}_{\iF{kh}},\ W^{(2)}_{\iF{hd}}\)</td><td>\((B,S,D),\ (D,H),\ (H,D)\)</td><td>layer input · up-projection · down-projection (SwiGLU adds a parallel gate \(W^{\text{gate}}_{kh}\) with identical sharding)</td></tr>
+        <tr><td>\(\bar{Y} \equiv \partial\mathcal{L}/\partial Y\)</td><td>same shape &amp; shard as \(Y\)</td><td>upstream gradient from loss \(\mathcal{L}\); scalar chain rule \(\bar{X}_k = \bar{Y}_d W_{kd}\)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="legend">
+    <span><b style="color:var(--accent)">b, s, d, h̃</b> free index (LHS &amp; RHS)</span>
+    <span><b style="color:var(--sum)">k, h̃</b> summed dummy index (RHS only)</span>
+    <span><b style="color:var(--shard)">p</b> free GPU shard (0 comm)</span>
+    <span><b style="color:var(--hot)">p</b> summed / colliding GPU shard (collective!)</span>
+    <span>Benchmarks: Llama-3 70B (\(L=80, D=8192, H=28672, N_h=64, N_{kv}=8\)) · DeepSeek-V3 671B (\(L=61, D=7168, E=256,\ \text{top-}8\))</span>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 1 -->
+<section class="step" id="s1">
+  <div class="step-title"><span class="step-num">Showdown 1</span><h2>Megatron-LM Tensor Parallelism: free-vs-summed kills \(f\) and \(g\)</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Split \(W^{(1)}\) by columns (<code>ColumnParallel</code>) and \(W^{(2)}\) by rows (<code>RowParallel</code>), then insert two custom conjugate autograd operators \(\iR{f}\) and \(\iR{g}\):</p>
+      \[ Z = \iR{g}\!\Big(\sigma\big(\iR{f}(X)\, W^{(1)}_{\text{col}}\big)\, W^{(2)}_{\text{row}}\Big) \]
+      <table class="mini-tbl">
+        <thead><tr><th>Op</th><th>Forward</th><th>Backward</th></tr></thead>
+        <tbody>
+          <tr><td>\(\iR{f}\)</td><td>identity (no-op)</td><td class="bad"><code>All-Reduce</code></td></tr>
+          <tr><td>\(\iR{g}\)</td><td class="bad"><code>All-Reduce</code></td><td>identity (no-op)</td></tr>
+        </tbody>
+      </table>
+      <p class="qbox">Why are \(f\) and \(g\) exact mirror images across forward and backward?</p>
+      <div class="ops"><b>Operations</b>Column/RowParallel splits, 2 custom autograd ops, 4-cell table</div>
+    </div>
+    <div class="cell">
+      <p>Write the 2-layer MLP with hidden axis split \(h \to (p, \tilde{h})\) and read the color of \(p\):</p>
+      \[ \begin{aligned}
+        \text{Fwd 1: } & H_{\iF{bs},\iP{p},\iF{\tilde{h}}} = \sigma\!\big(X_{\iF{bs}\iS{k}}\, W^{(1)}_{\iS{k},\iP{p},\iF{\tilde{h}}}\big) && \text{\(\iP{p}\) free} \;\to\; \mathbf{0\text{ comm}} \\
+        \text{Fwd 2: } & Z_{\iF{bsd}} = H_{\iF{bs},\iC{p},\iS{\tilde{h}}}\, W^{(2)}_{\iC{p},\iS{\tilde{h}},\iF{d}} && \text{\(\iC{p}\) summed} \;\to\; \iR{\texttt{All-Reduce}} \\
+        \text{Bwd 2: } & \bar{H}_{\iF{bs},\iP{p},\iF{\tilde{h}}} = \bar{Z}_{\iF{bs}\iS{d}}\, W^{(2)}_{\iP{p},\iF{\tilde{h}},\iS{d}} && \text{\(\iP{p}\) free} \;\to\; \mathbf{0\text{ comm}} \\
+        \text{Bwd 1: } & \bar{X}_{\iF{bsk}} = (\bar{H}\!\odot\!\sigma')_{\iF{bs},\iC{p},\iS{\tilde{h}}}\, W^{(1)}_{\iF{k},\iC{p},\iS{\tilde{h}}} && \text{\(\iC{p}\) summed} \;\to\; \iR{\texttt{All-Reduce}}
+      \end{aligned} \]
+      <p class="note">Weight grads \(\bar{W}^{(1)}_{\iF{k},\iP{p},\iF{\tilde{h}}}\) and \(\bar{W}^{(2)}_{\iP{p},\iF{\tilde{h}},\iF{d}}\) both keep \(\iP{p}\) on the LHS \(\implies\) <strong>0 comm</strong>. No \(f\), no \(g\)!</p>
+      <div class="ops"><b>Operations</b>split \(h \to (p,\tilde{h})\), scalar chain rule, check if \(p\) is on LHS</div>
+    </div>
+  </div>
+  <div class="rule"><b>Test:</b> Does \(p\) appear on the left-hand side of the equation? <strong>Yes</strong> \(\implies\) free index, 0 communication. <strong>No</strong> \(\implies\) summed dummy index on the RHS, so \(\sum_h = \sum_{\iC{p}}\sum_{\iS{\tilde{h}}}\) forces an <code>All-Reduce</code>. Backprop swaps which index sits on the LHS, flipping free \(\leftrightarrow\) summed automatically.</div>
+
+  <details class="faq">
+    <summary>Worked Llama-3 70B numbers (\(P=8\)): exact bytes per layer &amp; why TP stays inside NVLink</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Weight grads = 0 comm</span>
+        <div class="sr">\(\bar{W}^{(1)}_{\iF{k},\iP{p},\iF{\tilde{h}}} = X_{\iS{bs}\iF{k}}\,(\bar{H}\odot\sigma')_{\iS{bs},\iP{p},\iF{\tilde{h}}}\) and \(\bar{W}^{(2)}_{\iP{p},\iF{\tilde{h}},\iF{d}} = H_{\iS{bs},\iP{p},\iF{\tilde{h}}}\,\bar{Z}_{\iS{bs}\iF{d}}\). In both equations, \(\iP{p}\) stays on the LHS (only \(b,s\) are summed), so each GPU computes its local weight shard's exact gradient with zero communication.</div>
+        <span class="sl">Activation payload \(M\)</span>
+        <div class="sr">At micro-batch \(B=1\), sequence \(S=4096\), width \(D=8192\), BF16 (2 B): \(M = 1 \times 4096 \times 8192 \times 2\text{ B} = \mathbf{67.1\text{ MB}}\).</div>
+        <span class="sl">Traffic per layer</span>
+        <div class="sr">One ring <code>All-Reduce</code> at \(P=8\) sends \(2 \times \frac{7}{8} \times 67.1 = \mathbf{117.4\text{ MB}}\) per GPU. One Transformer layer (1 Attention + 1 MLP) runs 2 forward + 2 backward <code>All-Reduce</code>s = \(4 \times 117.4 = \mathbf{469.8\text{ MB/layer}}\). Across \(L=80\) layers: <strong>37.6 GB/step/GPU</strong>.</div>
+        <span class="sl">NVLink vs. InfiniBand</span>
+        <div class="sr">On H100 NVLink (450 GB/s uni-directional / 900 GB/s bi-directional), 37.6 GB takes <strong>~84 ms</strong> (overlapped with compute). Across nodes on 400 Gbps InfiniBand (50 GB/s), it balloons to <strong>~752 ms</strong> (9× slower) — which is why TP is almost always capped at \(P \le 8\) (one node).</div>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>Multi-Head &amp; Grouped-Query Attention (MHA / GQA) are 100% isomorphic to MLP TP</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Split heads \(n \to (p,\tilde{n})\)</span>
+        <div class="sr">Each GPU owns \(N_h/P\) query heads and \(N_{kv}/P\) KV heads (Llama-3 70B has \(N_h=64,\ N_{kv}=8\): at \(P=8\), each GPU gets 8 Q heads and 1 KV head cleanly).</div>
+        <span class="sl">Q, K, V &amp; Attention</span>
+        <div class="sr">\(Q_{\iF{bs},\iP{p},\iF{\tilde{n}},\iF{k}} = X_{\iF{bs}\iS{d}} W^Q_{\iS{d},\iP{p},\iF{\tilde{n}},\iF{k}}\) (head channel \(k \in [1, D_h]\)), and causal Attention (\(j \le i\)) runs independently per head \((\iP{p},\iF{\tilde{n}})\): \(\iP{p}\) is free throughout \(\implies\) <strong>0 comm</strong>.</div>
+        <span class="sl">Output projection \(W^O\)</span>
+        <div class="sr">\(O_{\iF{bsd}} = A_{\iF{bs},\iC{p},\iS{\tilde{n}},\iS{k}}\, W^O_{\iC{p},\iS{\tilde{n}},\iS{k},\iF{d}}\). Now \(\iC{p}\) disappears from the LHS \(\implies\) <strong>1 <code>All-Reduce</code></strong> in forward, and backprop to \(\bar{X}\) sums over \((\iC{p},\iS{\tilde{n}})\) \(\implies\) <strong>1 <code>All-Reduce</code></strong> in backward. Identical to MLP!</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ INTERACTIVE 1 -->
+<section class="step" id="w1">
+  <div class="step-title"><span class="step-num">Interactive 1</span><h2>Live Index-Sharding Sandbox: shard along any axis</h2></div>
+  <div class="widget">
+    <div class="tabs" id="shardTabs">
+      <button data-tab="tp" class="active">1 · Shard \(h\) (Megatron TP)</button>
+      <button data-tab="naive">2 · Shard \(d\) (Naive — breaks!)</button>
+      <button data-tab="sp">3 · Shard \(h + s\) (TP + SP)</button>
+      <button data-tab="dp">4 · Shard \(b\) (DDP)</button>
+    </div>
+    <div class="wtop">
+      <div id="shardChain"></div>
+      <div class="legend">
+        <span><i style="background:#dafbe1;border:1px solid #1a7f37"></i> local / 0 comm (free \(p\))</span>
+        <span><i style="background:#fbefff;border:1px solid #8250df"></i> sharded across \(P\) GPUs</span>
+        <span><i style="background:#ffebe9;border:1px solid #cf222e"></i> summed \(p\) \(\implies\) <code>All-Reduce</code></span>
+        <span><i style="background:#fff1e5;border:1px solid #bc4c00"></i> split <code>AR</code> = <code>RS + AG</code></span>
+      </div>
+    </div>
+    <div class="winfo">
+      <div class="fabric-wrap">
+        <div class="info" id="shardInfo"></div>
+        <div class="gpu-box">
+          <h4><span>4-GPU Collective Fabric</span><span class="pill" id="fabricBadge">1 AR fwd + 1 AR bwd</span></h4>
+          <svg id="svgFabric" viewBox="0 0 420 220" aria-label="4-GPU communication pattern"></svg>
+        </div>
+      </div>
+      <div class="stats" id="shardStats"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SHOWDOWN 2 -->
+<section class="step" id="s2">
+  <div class="step-title"><span class="step-num">Showdown 2</span><h2>Sequence Parallelism (SP): split <code>All-Reduce</code> into <code>RS + AG</code> for free</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Pure TP shrinks GEMM activations, yet <strong>LayerNorm, Dropout, and residual adds</strong> still replicate the full \((B,S,D)\) tensor on every GPU. Megatron-LM v3 invents a second pair of conjugate ops \(\iR{\bar{f}}\) and \(\iR{\bar{g}}\):</p>
+      <table class="mini-tbl">
+        <thead><tr><th>Op</th><th>Forward</th><th>Backward</th></tr></thead>
+        <tbody>
+          <tr><td>\(\iR{\bar{f}}\)</td><td><code>All-Gather</code></td><td><code>Reduce-Scatter</code></td></tr>
+          <tr><td>\(\iR{\bar{g}}\)</td><td><code>Reduce-Scatter</code></td><td><code>All-Gather</code></td></tr>
+        </tbody>
+      </table>
+      <p class="qbox">Where did <code>RS</code> and <code>AG</code> come from — and why is total communication unchanged?</p>
+      <div class="ops"><b>Operations</b>2 more custom ops \(\bar{f}, \bar{g}\), block-diagram rules</div>
+    </div>
+    <div class="cell">
+      <p>Recall <code>All-Reduce</code> = <code>Reduce-Scatter</code> + <code>All-Gather</code> (identical bytes!). After MLP layer 2, <strong>stop halfway</strong> by scattering along sequence axis \(s \to (\iP{p}, \iF{\tilde{s}})\):</p>
+      \[ \begin{aligned}
+        \text{1. Stop at RS: } & Z_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}} = \iR{\operatorname{RS}_{s}}\!\big(H_{\iF{bs},\iC{p},\iS{\tilde{h}}}\, W^{(2)}_{\iC{p},\iS{\tilde{h}},\iF{d}}\big) \\
+        \text{2. LayerNorm: } & \tilde{X}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}} = \operatorname{RMSNorm}_{d}\!\big(Z_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\big) && \text{\(\iP{p}\) free} \;\to\; \mathbf{0\text{ comm}} \\
+        \text{3. Finish AG: } & X_{\iF{bsd}} = \iR{\operatorname{AG}_{s}}\!\big(\tilde{X}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\big) && \text{before next } W^{(1)}
+      \end{aligned} \]
+      <p class="note"><strong>Backward duality:</strong> differentiating flips forward <code>AG</code> \(\to\) backward <code>RS</code> and forward <code>RS</code> \(\to\) backward <code>AG</code> — total bytes are <strong>zero bytes higher</strong> in both passes.</p>
+      <div class="ops"><b>Operations</b>factor <code>AR = RS + AG</code>, keep \((\iP{p},\iF{\tilde{s}})\) free through LayerNorm</div>
+    </div>
+  </div>
+
+  <div class="duel">
+    <div class="duel-c warn">
+      <div class="dl">Pure TP (\(P=8\) · Llama-3 70B · \(B=1, S=4096\))</div>
+      <div class="dv">117.4 MB comm · 67.1 MB/tensor</div>
+      <div class="dn">AR (2×7/8 M) → LayerNorm replicates full (B,S,D) on all 8 GPUs (8× waste)</div>
+    </div>
+    <div class="duel-c ok">
+      <div class="dl">TP + SP (\(P=8\) · Llama-3 70B · \(B=1, S=4096\))</div>
+      <div class="dv">117.4 MB comm (+0 B!) · 8.4 MB/tensor</div>
+      <div class="dn">RS (7/8 M) → LayerNorm on (B, S/8, D) → AG (7/8 M) · saves 23.5 GB across 80 layers</div>
+    </div>
+  </div>
+
+  <div class="rule"><b>Test:</b> RMSNorm, GeLU, Dropout, and residual adds never sum over sequence \(s\) (only width \(d\)). Keeping \(s\) sharded across all of them is always free — and turns 1 <code>All-Reduce</code> into <code>RS</code> + free sharded region + <code>AG</code> at zero extra bandwidth.</div>
+
+  <details class="faq">
+    <summary>Why backward swaps <code>AG ↔ RS</code> + production note on LayerNorm \(\gamma_d\) gradients</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Adjoint of <code>All-Gather</code></span>
+        <div class="sr">In forward, <code>All-Gather</code> broadcasts GPU \(p\)'s slice \(\tilde{X}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\) to all \(P\) replicas of \(X_{\iF{bsd}}\). By the chain rule, a variable copied \(P\) times receives the <em>sum</em> of all \(P\) upstream gradients — and GPU \(p\) only needs slice \(\tilde{s}\) of that sum. "Sum across GPUs, keep only your slice" is literally <strong><code>Reduce-Scatter</code></strong>!</div>
+        <span class="sl">Adjoint of <code>Reduce-Scatter</code></span>
+        <div class="sr">Conversely, <code>Reduce-Scatter</code> outputs each slice \(\tilde{s}\) on only GPU \(p\), while every GPU's partial sum contributed to it; propagating \(\bar{Z}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\) back to every GPU's GEMM requires broadcasting all \(P\) slices — literally <strong><code>All-Gather</code></strong>!</div>
+        <span class="sl">LayerNorm \(\gamma_d\) caveat</span>
+        <div class="sr">Activations need 0 comm inside RMSNorm, but the learnable scale \(\gamma_{\iF{d}}\) has weight gradient \(\bar{\gamma}_{\iF{d}} = \sum_{\iS{b},\iC{p},\iS{\tilde{s}}} \bar{Y}_{\iS{b},\iC{p},\iS{\tilde{s}},\iF{d}}\,\hat{Z}_{\iS{b},\iC{p},\iS{\tilde{s}},\iF{d}}\). Spot the red \(\iC{p}\)! So \(\bar{\gamma}_d\) needs an <code>All-Reduce</code> across TP ranks — just \(8192 \times 2\text{ B} = \mathbf{16\text{ KB}}\) per norm, totally negligible and overlapped with the optimizer step.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 3 -->
+<section class="step" id="s3">
+  <div class="step-title"><span class="step-num">Showdown 3</span><h2>Data Parallelism &amp; FSDP / ZeRO-3: same law on \(b\), same <code>RS + AG</code> split</h2></div>
+  <div class="pair">
+    <div class="cell">
+      <p>Conventional textbooks treat data parallelism as a separate universe with 3 stages and hook diagrams:</p>
+      <ul>
+        <li><strong>DDP:</strong> replicate \(W, G, \text{Opt}\) on every GPU; bucket-<code>All-Reduce</code> gradients in backward.</li>
+        <li><strong>ZeRO-1 / 2:</strong> shard optimizer states (1), then gradients (2) via <code>Reduce-Scatter</code>.</li>
+        <li><strong>FSDP / ZeRO-3:</strong> shard weights too; prefetch <code>All-Gather</code> before each layer, free after use.</li>
+      </ul>
+      <p class="qbox">Why do Megatron SP and DeepSpeed ZeRO-3 both use <code>AG</code> + <code>RS</code>?</p>
+      <div class="ops"><b>Operations</b>3 ZeRO stages, gradient buckets, prefetch hooks</div>
+    </div>
+    <div class="cell">
+      <p><strong>DDP:</strong> move \(p\) onto batch axis \(b \to (p, \tilde{b})\); weights \(W_{kd}\) stay unsharded (no \(p\)):</p>
+      \[ \begin{aligned}
+        \text{Fwd: } & Y_{\iP{p},\iF{\tilde{b}},\iF{sd}} = X_{\iP{p},\iF{\tilde{b}},\iF{s}\iS{k}}\, W_{\iS{k}\iF{d}} && \text{\(\iP{p}\) free} \;\to\; \mathbf{0\text{ comm}} \\
+        \text{Bwd } \bar{X}\text{: } & \bar{X}_{\iP{p},\iF{\tilde{b}},\iF{sk}} = \bar{Y}_{\iP{p},\iF{\tilde{b}},\iF{s}\iS{d}}\, W_{\iF{k}\iS{d}} && \text{\(\iP{p}\) free} \;\to\; \mathbf{0\text{ comm}} \\
+        \text{Bwd } \bar{W}\text{: } & \bar{W}_{\iF{kd}} = X_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{k}}\, \bar{Y}_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{d}} && \text{\(\iC{p}\) summed!} \;\to\; \iR{\texttt{All-Reduce}}
+      \end{aligned} \]
+      <p><strong>FSDP / ZeRO-3:</strong> also shard weights \(W_{\iP{p},\iF{\tilde{k}},\iF{d}}\). Now <strong>the same GPU rank \(p\) shards axis \(b\) in \(X\) and axis \(k\) in \(W\)</strong> (a \(\iC{p}\)-collision!):</p>
+      \[ \underbrace{W_{\iP{p},\iF{\tilde{k}},\iF{d}} \xrightarrow{\iR{\texttt{AG}}} W_{\iF{kd}}}_{\text{clear } p \text{ before matmul, discard after}} \quad\text{and}\quad \underbrace{\bar{W}_{\iP{p},\iF{\tilde{k}},\iF{d}} = \iR{\operatorname{RS}_{k}}\!\big(X_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{k}}\,\bar{Y}_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{d}}\big)}_{\text{keep only your } 1/P \text{ shard for AdamW}} \]
+      <div class="ops"><b>Operations</b>shard \(b \to (p,\tilde{b})\), clear \(p\)-collision via <code>AG</code>, swap <code>AR</code> \(\to\) <code>RS</code></div>
+    </div>
+  </div>
+  <div class="rule shard-rule"><b>Aha Unity:</b> Sequence Parallelism (Showdown 2) and FSDP / ZeRO-3 (Showdown 3) are <strong>algebraically the exact same trick</strong> — split <code>All-Reduce = Reduce-Scatter + All-Gather</code> and park a memory-heavy elementwise step in the \(1/P\)-sharded gap (LayerNorm in SP; AdamW optimizer step in FSDP).</div>
+
+  <div class="memblock">
+    <h3>Model-state memory per GPU — Llama-3 70B (\(\Psi = 70.6\text{B}\), mixed-precision AdamW = 16 B/param, \(P=64\) GPUs)</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Strategy</th><th>Stored per GPU (bytes)</th><th>Llama-3 70B @ \(P=64\)</th><th>Comm / step</th><th>Fits 80 GB H100?</th></tr></thead>
+        <tbody>
+          <tr><td><strong>DDP</strong></td><td>\(16\Psi\) (2B \(W\) + 2B \(G\) + 12B FP32 Adam)</td><td><strong>1,129 GB</strong></td><td>\(2\Psi\) (1 <code>AR</code>)</td><td class="bad">OOM (14.1× over)</td></tr>
+          <tr><td><strong>ZeRO-1</strong></td><td>\(4\Psi + 12\Psi/P\)</td><td><strong>295 GB</strong></td><td>\(2\Psi\) (<code>RS</code> + <code>AG</code>)</td><td class="bad">OOM (3.7× over)</td></tr>
+          <tr><td><strong>ZeRO-2</strong></td><td>\(2\Psi + 14\Psi/P\)</td><td><strong>156 GB</strong></td><td>\(2\Psi\) (<code>RS</code> + <code>AG</code>)</td><td class="bad">OOM (2.0× over)</td></tr>
+          <tr class="total"><td><strong>FSDP / ZeRO-3</strong></td><td>\(16\Psi / P\)</td><td><strong>17.6 GB</strong></td><td>\(3\Psi\) (2 <code>AG</code> + 1 <code>RS</code>)</td><td class="good">Fits ✓ (62 GB free)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:6px">Arithmetic: \(70.55\times 10^9 \times 16\text{ B} = 1{,}128.8\text{ GB}\); divided by \(P=64\) gives \(17.64\text{ GB/GPU}\) (plus 1 transient unsharded layer buffer ~1.7 GB during prefetch).</p>
+  </div>
+
+  <details class="faq">
+    <summary>Why 16 B/param? Mixed-precision AdamW (BF16 + FP32 master / \(m, v\)) &amp; ZeRO-1/2/3 arithmetic</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Why mixed precision?</span>
+        <div class="sr">BF16 (2 B) runs fast on Tensor Cores, but has only 7 mantissa bits: near \(1.0\), its minimum step is \(2^{-7} \approx 0.0078\), so a small AdamW update \(1.0 + 0.0001\) rounds right back to \(1.0\) and stalls training. Mixed precision computes matmuls in <strong>BF16</strong>, while accumulating updates in an <strong>FP32 master copy</strong> (4 B), then copies the updated weights back to BF16.</div>
+        <span class="sl">Where 16 B comes from</span>
+        <div class="sr"><strong>BF16 weights</strong> (2 B, 141 GB) + <strong>BF16 grads</strong> (2 B, 141 GB) + <strong>FP32 optimizer states</strong> = 4 B master \(W\) + 4 B momentum \(m\) + 4 B variance \(v\) = <strong>12 B</strong> (847 GB — <strong>75% of all model-state memory!</strong>).</div>
+        <span class="sl">Llama-3 70B @ \(P=64\)</span>
+        <div class="sr">
+          <strong>DDP:</strong> \(141 + 141 + 847 = \mathbf{1{,}129\text{ GB}}\) ·
+          <strong>ZeRO-1</strong> (shard 12 B opt): \(141 + 141 + 847/64 = 282 + 13.2 = \mathbf{295\text{ GB}}\) ·
+          <strong>ZeRO-2</strong> (+ shard 2 B grad): \(141 + (141+847)/64 = 141 + 15.4 = \mathbf{156\text{ GB}}\) ·
+          <strong>FSDP / ZeRO-3</strong> (shard all 16 B): \(1{,}129/64 = \mathbf{17.6\text{ GB}}\).
+        </div>
+      </div>
+    </div>
+  </details>
+  <details class="faq">
+    <summary>Why FSDP / ZeRO-3 communicates \(3\Psi\) instead of \(2\Psi\) (and how prefetching hides it)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">3 collectives = \(3\Psi\)</span>
+        <div class="sr">Each <code>AG</code> or <code>RS</code> moves \(\frac{P-1}{P}\Psi \approx \Psi\) BF16 bytes (2 B/param, so \(\Psi\) means \(2\Psi\) bytes; in ZeRO papers the unit is parameter-sized messages where DDP <code>AR</code> = \(2\Psi\)): (1) Forward <code>AG</code> gathers \(W\) layer-by-layer then discards it (\(+1\Psi\)); (2) Backward <code>AG</code> gathers \(W\) again to compute \(\bar{X}, \bar{W}\) (\(+1\Psi\)); (3) Backward <code>RS</code> sums and scatters \(\bar{W}\) (\(+1\Psi\)). Total = \(3\Psi\) vs. DDP's \(2\Psi\) (<strong>1.5× traffic</strong> for <strong>\(P\times\) memory savings</strong>).</div>
+        <span class="sl">Overlapping with compute</span>
+        <div class="sr">While GPU \(p\) runs GEMMs on layer \(\ell\), a separate CUDA stream prefetches <code>All-Gather</code> for layer \(\ell+1\) and runs <code>Reduce-Scatter</code> for layer \(\ell-1\). As long as micro-batch compute time exceeds 1 layer's <code>AG</code> time, FSDP runs at near-zero overhead.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ SHOWDOWN 4 -->
+<section class="step" id="s4">
+  <div class="step-title"><span class="step-num">Showdown 4</span><h2>When nonlinearity &amp; sparsity break the linear law: CP (Ring) &amp; EP (MoE)</h2></div>
+
+  <div class="subhead"><span class="tag-mini">4A</span> Context Parallelism (Ring Attention): nonlinear Softmax blocks naive <code>All-Reduce</code></div>
+  <div class="pair">
+    <div class="cell">
+      <p>At 128K–1M tokens, even with SP, a single attention sequence cannot fit on one GPU. Ring Attention slices \(Q, K, V\) across \(P\) GPUs, passes \((K,V)\) blocks around a ring, and merges FlashAttention log-sum-exp accumulators.</p>
+      <p class="qbox">Why can't we just <code>All-Reduce</code> across sharded key index \(j\) like a linear layer?</p>
+      <div class="ops"><b>Operations</b>ring P2P send/recv, log-sum-exp rescaling, causal load balancing</div>
+    </div>
+    <div class="cell">
+      <p>Split <strong>current</strong> query token \(i \to (\iP{p},\iF{\tilde{i}})\) and <strong>previous</strong> key-value token \(j \to (\iC{q},\iS{\tilde{j}})\) (causal \(j \le i\)):</p>
+      \[ S_{\iF{b},\iP{p},\iF{\tilde{i}},\iF{q},\iF{\tilde{j}}} = Q_{\iF{b},\iP{p},\iF{\tilde{i}},\iS{k}}\, K_{\iF{b},\iF{q},\iF{\tilde{j}},\iS{k}}, \qquad O_{\iF{b},\iP{p},\iF{\tilde{i}},\iF{d}} = \frac{\sum_{(\iC{q},\iS{\tilde{j}}) \le i} e^{S - m_{\iF{i}}}\, V_{\iF{b},\iC{q},\iS{\tilde{j}},\iF{d}}}{\sum_{(\iC{q'},\iS{\tilde{j}'}) \le i} e^{S' - m_{\iF{i}}}} \]
+      <p>In \(QK^\top\), \(j\) is <strong>free</strong>; in Softmax + \(PV\), \(j\) becomes <strong>summed (\(\iC{q}\)) behind nonlinear \(\max_j\) and \(\exp\)</strong> — so linear <code>All-Reduce</code> is illegal! Instead, stream remote \((K_{\iC{q}}, V_{\iC{q}})\) chunks around the ring and merge via <strong>Topic 01's Online Softmax</strong> \((m, \ell, O)\).</p>
+      <div class="ops"><b>Operations</b>ring stream \((K_q, V_q)\) + Topic 01 Online Softmax merge</div>
+    </div>
+  </div>
+  <details class="faq">
+    <summary>Quick refresher (2-block example): how Online Softmax merges remote \((K, V)\) blocks exactly</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">Why naive Softmax stalls</span>
+        <div class="sr">Safe Softmax subtracts the global row maximum \(m = \max_{j'} S_{ij'}\) before exponentiating so \(e^{S}\) never overflows — normally requiring all 128K keys to be present before computing the denominator.</div>
+        <span class="sl">Block 1: scores \([2, 4]\)</span>
+        <div class="sr">Use the running max seen so far: \(m_1 = \mathbf{4}\), local denominator \(\ell_1 = e^{2-4} + e^{4-4}\), and unnormalized numerator \(u_1 = e^{2-4} v_1 + e^{4-4} v_2\).</div>
+        <span class="sl">Block 2: scores \([3, 6]\)</span>
+        <div class="sr">A larger max arrives: \(m_2 = \max(4, 6) = \mathbf{6}\). Instead of recomputing Block 1, rescale the old accumulators by \(\mathbf{e^{m_1 - m_2}} = e^{4-6}\) (since \(e^{s-6} = e^{s-4}\cdot e^{4-6}\)) and add Block 2:
+          \[ \ell_{\text{new}} = \ell_1 \cdot \mathbf{e^{m_1 - m_2}} + \big(e^{3-6} + e^{6-6}\big), \qquad u_{\text{new}} = u_1 \cdot \mathbf{e^{m_1 - m_2}} + \big(e^{3-6} v_3 + e^{6-6} v_4\big) \]
+        </div>
+        <span class="sl">Final step</span>
+        <div class="sr">After all \(P\) ring blocks finish, divide once: \(O = u_{\text{final}} / \ell_{\text{final}}\). Mathematically <strong>100% exact</strong> (zero approximation) — the exact same trick from <a href="../flash_attention/matrix_vs_tensor_flash_attention.html">Topic 01 (FlashAttention)</a>, now streaming across GPUs instead of HBM.</div>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>Causal-mask trap: why naive Ring Attention wastes 50% of GPUs (and Zig-Zag Ring fixes it)</summary>
+    <div class="dbody">
+      <div class="sub">
+        <span class="sl">The imbalance</span>
+        <div class="sr">With contiguous slicing on a causal mask (\(j \le i\)), GPU 0 holds tokens \([0, S/P)\) and only attends to its own chunk (1× work), while GPU \(P-1\) holds the final tokens and attends to all \(P\) chunks (\(P\times\) work).</div>
+        <span class="sl">Zig-Zag fix</span>
+        <div class="sr">Cut the sequence into \(2P\) chunks and give GPU \(p\) both early chunk \(p\) and late chunk \(2P-1-p\). Every GPU's causal triangle area equals \((p + (2P-1-p)) = 2P-1\) — <strong>exact 100% FLOP balance</strong> across all ranks!</div>
+      </div>
+    </div>
+  </details>
+
+  <div class="subhead"><span class="tag-mini">4B</span> Expert Parallelism (Ulysses &amp; MoE): switching which axis is sharded by \(p\) = <code>All-to-All</code></div>
+  <div class="pair">
+    <div class="cell">
+      <p>MoE papers (Mixtral, DeepSeek-V3) introduce router dispatch tables, capacity factors, combine buffers, and <strong>two <code>All-to-All</code> collectives</strong> per MoE layer — looking totally alien to TP/SP/FSDP.</p>
+      <p class="note">DeepSpeed Ulysses also uses <code>All-to-All</code> for long-context attention (switching from sequence splits to head splits).</p>
+      <div class="ops"><b>Operations</b>router dispatch/combine buffers, 2× <code>All-to-All</code> per MoE layer</div>
+    </div>
+    <div class="cell">
+      <p><strong>Dense prototype (DeepSpeed Ulysses):</strong> swap \(p\) between sequence \(s\) and heads \(n\) (head channel \(k\)):</p>
+      \[ X_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{n},\iF{k}} \;\xrightarrow{\;\iR{\texttt{All-to-All}}\;}\; X_{\iF{b},\iF{s},\iP{p},\iF{\tilde{n}},\iF{k}} \]
+      <p><strong>Sparse routed version (MoE EP):</strong> tokens hold \(p\) on \(s\) (\(X_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{k}}\)), while expert weights hold \(p\) on \(e\) (\(W_{\iP{p},\iF{\tilde{e}},\iF{k},\iF{d}}\)) — another \(\iC{p}\)-collision! Gathering all \(E=256\) experts wastes \(E/K = 32\times\) bandwidth, so <code>All-to-All</code> moves \(p\) from \(s\) onto \(e\) instead:</p>
+      \[ X_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{k}} \;\xrightarrow{\iR{\text{A2A dispatch}}}\; \hat{X}_{\iP{p},\iF{\tilde{e}},\iF{t},\iF{k}} \;\xrightarrow{W_{\iP{p},\iF{\tilde{e}},\iS{k}\iF{d}}}\; \hat{Y}_{\iP{p},\iF{\tilde{e}},\iF{t},\iF{d}} \;\xrightarrow{\iR{\text{A2A combine}}}\; Y_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}} \]
+      <div class="ops"><b>Operations</b>resolve \((s \text{ vs } e)\) \(p\)-collision by swapping axes via <code>All-to-All</code></div>
+    </div>
+  </div>
+  <div class="rule"><b>Complete 4-Primitive Index Dictionary:</b> Sum out \(\iC{p}\) \(\to\) <code>All-Reduce</code> · drop \(\iP{p}\) \(\to\) <code>All-Gather</code> · sum \(\iC{p}\) + re-shard \(\to\) <code>Reduce-Scatter</code> · move \(\iP{p}\) to another axis \(\to\) <code>All-to-All</code>.</div>
+</section>
+
+<!-- ============================================================ INTERACTIVE 2 -->
+<section class="step" id="w2">
+  <div class="step-title"><span class="step-num">Interactive 2</span><h2>5D Parallelism Memory &amp; Interconnect Calculator</h2></div>
+  <div class="widget">
+    <div class="tabs" id="modelTabs">
+      <button data-model="llama70" class="active">Llama-3 70B (Dense · 70.6B)</button>
+      <button data-model="ds671">DeepSeek-V3 671B (MoE · E=256, top-8)</button>
+    </div>
+    <div class="wtop">
+      <div class="ctl" id="presetCtl">
+        <span>Quick recipes:</span>
+        <button data-preset="oom">Naive DDP (OOM!)</button>
+        <button data-preset="tp8" class="active">TP=8 + SP + FSDP</button>
+        <button data-preset="long">128K Long Context (CP=8)</button>
+        <button data-preset="dsv3">DeepSeek-V3 Prod (EP=64, PP=8)</button>
+      </div>
+      <div class="cfg-grid" id="cfgGrid">
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>TP (Tensor)</strong><span class="axis-tag">axis h / n</span></div>
+          <div class="cfg-btns" data-key="tp">
+            <button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8" class="active">8</button><button data-v="16">16</button>
+          </div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>SP (Sequence)</strong><span class="axis-tag">axis s (non-GEMM)</span></div>
+          <div class="cfg-btns" data-key="sp">
+            <button data-v="0">Off</button><button data-v="1" class="active">On (AR→RS+AG)</button>
+          </div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>CP (Ring Attn)</strong><span class="axis-tag">axis s (attn)</span></div>
+          <div class="cfg-btns" data-key="cp">
+            <button data-v="1" class="active">1</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button>
+          </div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>DP + ZeRO</strong><span class="axis-tag">axis b (+ param)</span></div>
+          <div class="cfg-btns" data-key="dp">
+            <button data-v="1">1</button><button data-v="4">4</button><button data-v="8" class="active">8</button><button data-v="32">32</button><button data-v="64">64</button>
+          </div>
+          <div class="cfg-btns" data-key="fsdp" style="margin-top:5px">
+            <button data-v="0">DDP</button><button data-v="1" class="active">FSDP / ZeRO-3</button>
+          </div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>EP (Experts)</strong><span class="axis-tag">axis e (from DP)</span></div>
+          <div class="cfg-btns" data-key="ep">
+            <button data-v="1" class="active">1</button><button data-v="4">4</button><button data-v="8">8</button><button data-v="32">32</button><button data-v="64">64</button>
+          </div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-hdr"><strong>PP &amp; Context \(S\)</strong><span class="axis-tag">depth L · seq S</span></div>
+          <div class="cfg-btns" data-key="pp">
+            <button data-v="1" class="active">PP1</button><button data-v="2">PP2</button><button data-v="4">PP4</button><button data-v="8">PP8</button><button data-v="16">PP16</button>
+          </div>
+          <div class="cfg-btns" data-key="seq" style="margin-top:5px">
+            <button data-v="4096" class="active">4K</button><button data-v="16384">16K</button><button data-v="65536">64K</button><button data-v="131072">128K</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="winfo">
+      <div class="stats">
+        <div class="stat" id="statGpus"><span>Total Cluster Size</span><b id="valGpus">64 GPUs</b><em id="subGpus">DP 8 × TP 8 × CP 1 × PP 1</em></div>
+        <div class="stat ok" id="statTotalMem"><span>Peak HBM / GPU (vs 80 GB)</span><b id="valTotalMem">27.4 GB</b><em id="subTotalMem">Fits 80 GB H100 ✓</em></div>
+        <div class="stat" id="statComm"><span>Hottest Collective / Step</span><b id="valComm">37.6 GB TP AR</b><em id="subComm">NVLink 450 GB/s (~84 ms)</em></div>
+      </div>
+
+      <div class="simgrid">
+        <div class="simcard" id="cardHbm">
+          <h4><span>Per-GPU HBM Breakdown (BF16 + FP32 AdamW)</span><span class="pill ok" id="pillFit">Fits 80 GB H100</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>Weights + FP32 Master (6 B/param)</span><strong id="memW">6.6 GB</strong></div>
+            <div class="bar"><div class="bar-limit" style="left:80%"></div><i id="barW" class="acc" style="width:8%"></i></div>
+            <div class="simformula" id="formW"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>Grads + AdamW \(m, v\) (10 B/param)</span><strong id="memO">11.0 GB</strong></div>
+            <div class="bar"><div class="bar-limit" style="left:80%"></div><i id="barO" class="shd" style="width:14%"></i></div>
+            <div class="simformula" id="formO"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>Activations (w/ FlashAttn, \(B=1\))</span><strong id="memA">9.8 GB</strong></div>
+            <div class="bar"><div class="bar-limit" style="left:80%"></div><i id="barA" class="wrn" style="width:12%"></i></div>
+            <div class="simformula" id="formA"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span><strong>Total HBM / GPU</strong> (red dashed = 80 GB)</span><strong id="memTot">27.4 GB</strong></div>
+            <div class="bar"><div class="bar-limit" style="left:80%"></div><i id="barTot" class="ok" style="width:34%"></i></div>
+            <div class="simformula" id="formTot"></div>
+          </div>
+        </div>
+
+        <div class="simcard" id="cardNet">
+          <h4><span>Interconnect &amp; Bottleneck Check</span><span class="pill ok" id="pillNet">NVLink-clean ✓</span></h4>
+          <div class="simrow">
+            <div class="simmeta"><span>TP / SP traffic (all layers, fwd+bwd)</span><strong id="netTp">37.6 GB</strong></div>
+            <div class="bar"><i id="barNetTp" class="hot" style="width:38%"></i></div>
+            <div class="simformula" id="formNetTp"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>EP <code>All-to-All</code> (MoE dispatch + combine)</span><strong id="netEp">0 B</strong></div>
+            <div class="bar"><i id="barNetEp" class="shd" style="width:2%"></i></div>
+            <div class="simformula" id="formNetEp"></div>
+          </div>
+          <div class="simrow">
+            <div class="simmeta"><span>DP / FSDP weight &amp; grad sync</span><strong id="netDp">26.5 GB</strong></div>
+            <div class="bar"><i id="barNetDp" class="acc" style="width:26%"></i></div>
+            <div class="simformula" id="formNetDp"></div>
+          </div>
+          <div class="simformula" id="netAdvice" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line-soft);color:var(--text)"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SUMMARY -->
+<section class="step" id="s5">
+  <div class="step-title"><span class="step-num">Summary</span><h2>One 5-axis tensor table — and straight to JAX GSPMD &amp; PyTorch <code>DTensor</code></h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Parallelism</th><th>Sharded Axis</th><th>Forward Comm</th><th>Backward Comm</th><th>Shrinks by \(1/P\)</th><th>Fabric</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>TP (Megatron)</strong></td><td>hidden \(h\) / head \(n\)</td><td>2 <code>All-Reduce</code> / layer</td><td>2 <code>All-Reduce</code> / layer</td><td>weights + GEMM acts</td><td>NVLink (\(\le 8\))</td></tr>
+        <tr><td><strong>SP (Megatron v3)</strong></td><td>seq \(s\) (non-GEMM)</td><td>split <code>AR</code> \(\to\) <code>RS + AG</code> (+0 B)</td><td>split <code>AR</code> \(\to\) <code>AG + RS</code> (+0 B)</td><td>LayerNorm / Dropout acts</td><td>NVLink (with TP)</td></tr>
+        <tr><td><strong>DP (DDP)</strong></td><td>batch \(b\)</td><td><strong>0</strong></td><td>1 <code>All-Reduce</code> on \(\bar{W}\)</td><td>micro-batch activations</td><td>InfiniBand</td></tr>
+        <tr><td><strong>FSDP / ZeRO-3</strong></td><td>batch \(b\) + param axis</td><td><code>All-Gather</code> \(W\)</td><td><code>All-Gather</code> \(W\) + <code>RS</code> \(\bar{W}\)</td><td>weights + grads + opt state</td><td>InfiniBand (prefetched)</td></tr>
+        <tr><td><strong>CP (Ring Attn)</strong></td><td>attn seq \(s\)</td><td>Ring \((K,V)\) + Online Softmax</td><td>Ring \((K,V,\bar{K},\bar{V})\)</td><td>long-context acts &amp; KV</td><td>NVLink / fast IB</td></tr>
+        <tr><td><strong>EP (MoE)</strong></td><td>expert \(e\) (\(\leftrightarrow s\))</td><td>2 <code>All-to-All</code> / MoE layer</td><td>2 <code>All-to-All</code> / MoE layer</td><td>expert weights &amp; opt state</td><td>NVLink / high-bisect IB</td></tr>
+        <tr class="subrow"><td><strong>PP (Pipeline)</strong></td><td>layer depth \(L\) (graph)</td><td>P2P <code>Send/Recv</code></td><td>P2P <code>Send/Recv</code></td><td>layers per GPU (watch bubbles)</td><td>InfiniBand</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="rule shard-rule" style="margin-top:16px"><b>Modern compilers are literally this index algebra:</b> in <strong>JAX GSPMD / <code>NamedSharding</code></strong> and <strong>PyTorch <code>DTensor</code></strong>, you never hand-write \(f, g, \bar{f}, \bar{g}\). You declare which tensor dimensions are sharded across mesh axes \((p_{\text{dp}}, p_{\text{tp}}, p_{\text{cp}}, p_{\text{ep}})\), and the compiler reads free-vs-summed contractions to insert <code>All-Reduce</code>, <code>All-Gather</code>, <code>Reduce-Scatter</code>, or <code>All-to-All</code> automatically.</div>
+
+  <div class="codegrid">
+    <div>
+      <div class="codehdr">JAX · NamedSharding / GSPMD (shard axes across device mesh)</div>
+<pre class="codebox">mesh = Mesh(devices, ('dp', 'cp', 'tp'))
+# X[b, s, k]: batch->dp, seq->cp+tp (SP)
+X_shd = NamedSharding(mesh, P('dp', ('cp', 'tp'), None))
+# W1[k, h]: shard h->tp; W2[h, d]: shard h->tp
+W1_shd = NamedSharding(mesh, P(None, 'tp'))
+W2_shd = NamedSharding(mesh, P('tp', None))
+# XLA sees summed 'tp' in H @ W2 -> emits RS(s) + AG(s)!</pre>
+    </div>
+    <div>
+      <div class="codehdr">PyTorch · DTensor (identical index placement)</div>
+<pre class="codebox">mesh = init_device_mesh("cuda", (DP, TP), mesh_dim_names=("dp", "tp"))
+# ColumnParallel W1: Shard(1) on 'tp'  (h is free -> 0 comm)
+# RowParallel    W2: Shard(0) on 'tp'  (h summed -> All-Reduce)
+# SequenceParallel : Shard(1) on 'tp'  (AR auto-splits to RS+AG)
+# FSDP2            : Shard(0) on 'dp'  (AG W before matmul, RS dW)</pre>
+    </div>
+  </div>
+
+  <div class="memblock">
+    <h3>Series so far</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Topic</th><th>Core move</th><th>Payoff</th></tr></thead>
+        <tbody>
+          <tr><td><a href="../einstein_basics/einstein_notation_intro.html">00 · Einstein Notation</a></td><td>3 rules + \(\delta_{ij}\)</td><td>no transpose guessing</td></tr>
+          <tr><td><a href="../flash_attention/matrix_vs_tensor_flash_attention.html">01 · FlashAttention</a></td><td>\(D_i = O_{id}\bar O_{id}\) + Online Softmax</td><td>fused backward in SRAM</td></tr>
+          <tr><td><a href="../sparse_attention/sparse_attention_rows_vs_columns.html">02 · Sparse Attention</a></td><td>CSR vs. CSC sweeps</td><td>exposes <code>atomicAdd</code> conflicts</td></tr>
+          <tr><td><a href="../mla/matrix_vs_tensor_mla.html">03 · DeepSeek MLA</a></td><td>absorb \(W^{UK}\) into \(W^Q\)</td><td>93.3% smaller KV cache</td></tr>
+          <tr><td><a href="../mamba2/matrix_vs_tensor_mamba2.html">04 · Mamba-2</a></td><td>\(i\to(c,t)\), move parentheses</td><td>62.9 MB constant state</td></tr>
+          <tr><td><a href="../gated_deltanet/matrix_vs_tensor_gated_deltanet.html">05 · Gated DeltaNet</a></td><td>factor \(K_{ctk}\), invert \(64\times64\)</td><td>key overwrite on SSD backbone</td></tr>
+          <tr><td><a href="../muon/matrix_vs_tensor_muon.html">06 · Muon / Shampoo</a></td><td>\(L_{kk'}R_{dd'}\) + \(\phi(\sigma)\)</td><td>4 optimizers, one line</td></tr>
+          <tr class="total"><td><strong>07 · Megatron / 5D Parallel</strong></td><td>\(x \to (p,\tilde{x})\): free vs. summed \(p\)</td><td>5 parallelisms, two index laws</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Refs: Shoeybi et al. 2019 (Megatron-LM) · Korthikanti et al. 2022 (Megatron-v3 SP) · Rajbhandari et al. 2020 (ZeRO) · Zhao et al. 2023 (PyTorch FSDP) · Liu et al. 2023 (Ring Attention) · Jacobs et al. 2023 (DeepSpeed Ulysses) · Xu et al. 2021 (GSPMD) · DeepSeek-AI 2024 (DeepSeek-V3).
+</footer>
+
+</div>
+
+<!-- ==================== TEMPLATES FOR INTERACTIVE 1 ==================== -->
+<template id="shard-chain-tp">
+  <div class="crow">
+    <span class="rl">Forward</span>
+    <div class="chain">
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm (free p) ✓</span>
+        <div class="chip">\(X_{\iF{bs}\iS{k}}\)<span class="tag muted">replicated</span></div>
+        <div class="link"><span>\(\iS{k}\)</span></div>
+        <div class="chip sharded">\(W^{(1)}_{\iS{k},\iP{p},\iF{\tilde{h}}}\)<span class="tag shard">shard \(h\)</span></div>
+        <div class="link"><span>\(\sigma\)</span></div>
+        <div class="chip free">\(H_{\iF{bs},\iP{p},\iF{\tilde{h}}}\)<span class="tag">local</span></div>
+      </div>
+      <div class="link comm-link wide"><span>\(\iC{p},\iS{\tilde{h}}\) sum!</span></div>
+      <div class="grp comm-grp has-tag"><span class="glabel">1 All-Reduce ✗</span>
+        <div class="chip comm">\(W^{(2)}_{\iC{p},\iS{\tilde{h}},\iF{d}}\)<span class="tag hot">summed \(p\)</span></div>
+        <div class="link"><span>\(\to\)</span></div>
+        <div class="chip">\(Z_{\iF{bsd}}\)<span class="tag muted">replicated</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">Backward</span>
+    <div class="chain">
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm (p flips free!) ✓</span>
+        <div class="chip">\(\bar{Z}_{\iF{bs}\iS{d}}\)<span class="tag muted">replicated</span></div>
+        <div class="link"><span>\(\iS{d}\)</span></div>
+        <div class="chip sharded">\(W^{(2)}_{\iP{p},\iF{\tilde{h}},\iS{d}}\)<span class="tag shard">free \(p\)</span></div>
+        <div class="link"><span>\(\sigma'\)</span></div>
+        <div class="chip free">\(\bar{H}_{\iF{bs},\iP{p},\iF{\tilde{h}}}\)<span class="tag">local</span></div>
+      </div>
+      <div class="link comm-link wide"><span>\(\iC{p},\iS{\tilde{h}}\) sum!</span></div>
+      <div class="grp comm-grp has-tag"><span class="glabel">1 All-Reduce ✗</span>
+        <div class="chip comm">\(W^{(1)}_{\iF{k},\iC{p},\iS{\tilde{h}}}\)<span class="tag hot">summed \(p\)</span></div>
+        <div class="link"><span>\(\to\)</span></div>
+        <div class="chip">\(\bar{X}_{\iF{bsk}}\)<span class="tag muted">replicated</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="shard-info-tp">
+  <h3>Megatron TP: shard hidden axis \(h \to (p,\tilde{h})\)</h3>
+  <div class="eqbox">\[ \text{Fwd: } Z_{\iF{bsd}} = \sigma(X_{\iF{bs}\iS{k}} W^{(1)}_{\iS{k},\iP{p},\iF{\tilde{h}}})\, W^{(2)}_{\iC{p},\iS{\tilde{h}},\iF{d}} \qquad \text{Bwd: } \bar{X}_{\iF{bsk}} = \big(\bar{Z}_{\iF{bs}\iS{d}} W^{(2)}_{\iP{p},\iF{\tilde{h}},\iS{d}}\odot\sigma'\big)\, W^{(1)}_{\iF{k},\iC{p},\iS{\tilde{h}}} \]</div>
+  <p>Forward keeps \(p\) free in layer 1 (0 comm) and contracts \(p\) in layer 2 (1 <code>All-Reduce</code>). Backward mirrors it: \(p\) is free in layer 2 and contracts in layer 1 (1 <code>All-Reduce</code>). Weight gradients keep \(p\) on the LHS (0 comm).</p>
+</template>
+
+<template id="shard-chain-naive">
+  <div class="crow">
+    <span class="rl">Forward</span>
+    <div class="chain">
+      <div class="grp comm-grp has-tag"><span class="glabel">AR #1 before σ! ✗</span>
+        <div class="chip comm">\(X_{\iF{bs},\iC{p},\iS{\tilde{k}}}\)<span class="tag hot">shard \(d\)</span></div>
+        <div class="link comm-link"><span>\(\iC{p},\iS{\tilde{k}}\)</span></div>
+        <div class="chip comm">\(W^{(1)}_{\iC{p},\iS{\tilde{k}},\iF{h}}\)<span class="tag hot">summed \(p\)</span></div>
+      </div>
+      <div class="link"><span>\(\sigma\)</span></div>
+      <div class="chip">\(H_{\iF{bs}\iS{h}}\)<span class="tag muted">full \(H\)!</span></div>
+      <div class="link"><span>\(\iS{h}\)</span></div>
+      <div class="grp comm-grp has-tag"><span class="glabel">AR #2 in LayerNorm! ✗</span>
+        <div class="chip sharded">\(W^{(2)}_{\iS{h},\iP{p},\iF{\tilde{d}}}\)<span class="tag shard">shard \(d\)</span></div>
+        <div class="link comm-link"><span>\(\sum_{\iC{p},\iS{\tilde{d}}}\)</span></div>
+        <div class="chip comm">\(\operatorname{LN}(Z)\)<span class="tag hot">sums \(d\)!</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">Why it fails</span>
+    <div class="chain">
+      <div class="grp comm-grp has-tag"><span class="glabel">2× worse comm + full H replicated ✗</span>
+        <div class="chip comm">\(H_{\iF{bsh}}\) replicated<span class="tag hot">3.5× larger than \(D\)</span></div>
+        <div class="link wide"><span>cannot delay</span></div>
+        <div class="chip comm">\(\sigma(H)\) is nonlinear<span class="tag hot">must AR before \(\sigma\)</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="shard-info-naive">
+  <h3>Why Megatron does NOT shard model width \(d \to (p,\tilde{d})\)</h3>
+  <div class="eqbox">\[ H_{\iF{bsh}} = \sigma\!\big(X_{\iF{bs},\iC{p},\iS{\tilde{k}}}\, W^{(1)}_{\iC{p},\iS{\tilde{k}},\iF{h}}\big) \;\;(\iR{\text{AR \#1 on } H!}) \quad\longrightarrow\quad \operatorname{RMSNorm}\!\Big(\textstyle\sum_{\iC{p},\iS{\tilde{d}}} Z^2_{\iF{bs},\iC{p},\iS{\tilde{d}}}\Big) \;\;(\iR{\text{AR \#2!}}) \]</div>
+  <p>Sharding width \(d\) puts a red summed \(\iC{p}\) <strong>before</strong> nonlinear \(\sigma\) — forcing an <code>All-Reduce</code> on the huge \(H=3.5D\) activation tensor (3.5× more traffic!) AND another sync inside RMSNorm. That is why Megatron always shards the <em>inner</em> axis \(h\) instead.</p>
+</template>
+
+<template id="shard-chain-sp">
+  <div class="crow">
+    <span class="rl">Forward</span>
+    <div class="chain">
+      <div class="chip sharded">\(\tilde{X}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\)<span class="tag shard">\(1/P\) act</span></div>
+      <div class="link split-link wide"><span><code>AG</code> on \(s\)</span></div>
+      <div class="grp ok-grp has-tag"><span class="glabel">TP GEMMs (local) ✓</span>
+        <div class="chip">\(X_{\iF{bs}\iS{k}}\)</div>
+        <div class="link med"><span>\(W^{(1)},\sigma\)</span></div>
+        <div class="chip free">\(H_{\iF{bs},\iP{p},\iF{\tilde{h}}}\)</div>
+        <div class="link med"><span>\(W^{(2)}\)</span></div>
+      </div>
+      <div class="link split-link wide"><span><code>RS</code> on \(s\)</span></div>
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm, \(1/P\) mem ✓</span>
+        <div class="chip sharded">\(\operatorname{LN}(Z)_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\)<span class="tag shard">free \(p\)</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">Backward</span>
+    <div class="chain">
+      <div class="chip sharded">\(\bar{Z}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\)<span class="tag shard">\(1/P\) grad</span></div>
+      <div class="link split-link wide"><span><code>AG</code> on \(s\)</span></div>
+      <div class="grp ok-grp has-tag"><span class="glabel">TP Bwd GEMMs ✓</span>
+        <div class="chip">\(\bar{Z}_{\iF{bs}\iS{d}}\)</div>
+        <div class="link med"><span>\(W^{(2)},\sigma'\)</span></div>
+        <div class="chip free">\(\bar{H}_{\iF{bs},\iP{p},\iF{\tilde{h}}}\)</div>
+        <div class="link med"><span>\(W^{(1)}\)</span></div>
+      </div>
+      <div class="link split-link wide"><span><code>RS</code> on \(s\)</span></div>
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm, \(1/P\) mem ✓</span>
+        <div class="chip sharded">\(\bar{\tilde{X}}_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}\)<span class="tag shard">free \(p\)</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="shard-info-sp">
+  <h3>TP + SP: split <code>All-Reduce</code> into <code>RS</code> + free LayerNorm + <code>AG</code></h3>
+  <div class="eqbox">\[ \text{Fwd: } \underbrace{\iR{\operatorname{AG}_s}}_{\frac{P-1}{P}M} \to \text{TP MLP} \to \underbrace{\iR{\operatorname{RS}_s}}_{\frac{P-1}{P}M} \to \operatorname{LN}(Z_{\iF{b},\iP{p},\iF{\tilde{s}},\iF{d}}) \qquad \Big(\text{Total} = 2\tfrac{P-1}{P}M = \mathbf{+0\text{ B}}\Big) \]</div>
+  <p>By stopping at <code>Reduce-Scatter</code> along \(s\) before LayerNorm/Dropout and finishing <code>All-Gather</code> before the next GEMM, every non-GEMM activation shrinks by \(P\times\) at <strong>zero extra bytes</strong>. Backward simply swaps <code>AG ↔ RS</code>.</p>
+</template>
+
+<template id="shard-chain-dp">
+  <div class="crow">
+    <span class="rl">Forward &amp; \(\bar{X}\)</span>
+    <div class="chain">
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm in fwd AND input grad ✓</span>
+        <div class="chip sharded">\(X_{\iP{p},\iF{\tilde{b}},\iF{s}\iS{k}}\)<span class="tag shard">shard \(b\)</span></div>
+        <div class="link"><span>\(\iS{k}\)</span></div>
+        <div class="chip">\(W_{\iS{k}\iF{d}}\)<span class="tag muted">replicated</span></div>
+        <div class="link"><span>\(\to\)</span></div>
+        <div class="chip free">\(Y_{\iP{p},\iF{\tilde{b}},\iF{sd}}\)<span class="tag">free \(p\)</span></div>
+      </div>
+      <div class="link"><span>bwd</span></div>
+      <div class="grp ok-grp has-tag"><span class="glabel">0 comm ✓</span>
+        <div class="chip free">\(\bar{X}_{\iP{p},\iF{\tilde{b}},\iF{sk}}\)<span class="tag">free \(p\)</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="crow">
+    <span class="rl">Weight Grad \(\bar{W}\)</span>
+    <div class="chain">
+      <div class="grp comm-grp has-tag"><span class="glabel">p vanishes from LHS \(\implies\) grad All-Reduce! ✗</span>
+        <div class="chip comm">\(X_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{k}}\)<span class="tag hot">summed \(p\)</span></div>
+        <div class="link comm-link wide"><span>\(\sum_{\iC{p},\iS{\tilde{b}},\iS{s}}\)</span></div>
+        <div class="chip comm">\(\bar{Y}_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{d}}\)<span class="tag hot">summed \(p\)</span></div>
+        <div class="link"><span>\(\to\)</span></div>
+        <div class="chip">\(\bar{W}_{\iF{kd}}\)<span class="tag muted">no \(p\) on LHS!</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="shard-info-dp">
+  <h3>Data Parallelism (DDP): shard batch axis \(b \to (p,\tilde{b})\)</h3>
+  <div class="eqbox">\[ \begin{aligned} \text{Fwd / }\bar{X}\text{: } & \iP{p}\text{ stays on LHS} \;\implies\; \mathbf{0\text{ comm}} \\ \text{Weight grad: } & \bar{W}_{\iF{kd}} = X_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{k}}\,\bar{Y}_{\iC{p},\iS{\tilde{b}},\iS{s},\iF{d}} \;\implies\; \iR{\texttt{All-Reduce}} \end{aligned} \]</div>
+  <p>Forward and activation gradients keep \(p\) free (zero cross-GPU traffic during forward!). Only weight gradients sum over the batch axis, lighting up red \(\iC{p}\) — which is why DDP runs a single gradient <code>All-Reduce</code> per step (and FSDP splits it into <code>AG</code> \(W\) + <code>RS</code> \(\bar{W}\)).</p>
+</template>
+
+<script>
+  function setAll(open){ document.querySelectorAll('details').forEach(d => d.open = open); }
+  function typeset(el){ if (window.renderMathInElement) renderMathInElement(el, window.KOPTS); }
+  function fill(el, id){ el.innerHTML = document.getElementById(id).innerHTML; }
+
+  function fmtBytes(b){
+    if (b === 0) return '0 B';
+    if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB';
+    if (b >= 1e9)  return (b / 1e9).toFixed(1) + ' GB';
+    if (b >= 1e6)  return (b / 1e6).toFixed(1) + ' MB';
+    if (b >= 1e3)  return (b / 1e3).toFixed(1) + ' KB';
+    return b.toFixed(0) + ' B';
+  }
+
+  /* ==================== INTERACTIVE 1: LIVE INDEX-SHARDING SANDBOX ==================== */
+  (function(){
+    const tabs = document.getElementById('shardTabs');
+    const chain = document.getElementById('shardChain');
+    const info = document.getElementById('shardInfo');
+    const stats = document.getElementById('shardStats');
+    const svg = document.getElementById('svgFabric');
+    const badge = document.getElementById('fabricBadge');
+
+    const DATA = {
+      tp: {
+        badge: '1 AR fwd + 1 AR bwd / MLP',
+        badgeCls: 'pill warn',
+        fabric: 'ar',
+        stats: [
+          { lbl:'Forward Comm (MLP)', val:'1 All-Reduce', sub:'after W2 (summed p, h̃)', cls:'warn' },
+          { lbl:'Backward Comm (MLP)', val:'1 All-Reduce', sub:'after W1 (summed p, h̃)', cls:'warn' },
+          { lbl:'LayerNorm Act / GPU', val:'67.1 MB', sub:'replicated (1×, no SP)', cls:'bad' },
+          { lbl:'MLP Comm / Layer (P=8)', val:'234.9 MB', sub:'2 × 117.4 MB (Llama-3 70B)', cls:'' }
+        ]
+      },
+      naive: {
+        badge: '2 AR fwd (3.5× bigger!) ✗',
+        badgeCls: 'pill bad',
+        fabric: 'naive',
+        stats: [
+          { lbl:'Forward Comm (MLP)', val:'2 All-Reduces', sub:'AR on huge H (28672) + LN', cls:'bad' },
+          { lbl:'Backward Comm (MLP)', val:'2 All-Reduces', sub:'on H and LayerNorm', cls:'bad' },
+          { lbl:'Hidden Act H / GPU', val:'234.9 MB', sub:'full H=28672 replicated!', cls:'bad' },
+          { lbl:'MLP Comm / Layer (P=8)', val:'~822 MB', sub:'3.5× worse than Megatron TP', cls:'bad' }
+        ]
+      },
+      sp: {
+        badge: 'RS + AG (+0 B extra!) ✓',
+        badgeCls: 'pill ok',
+        fabric: 'sp',
+        stats: [
+          { lbl:'Forward Comm (MLP)', val:'1 AG + 1 RS', sub:'same bytes as 1 All-Reduce', cls:'ok' },
+          { lbl:'Backward Comm (MLP)', val:'1 AG + 1 RS', sub:'exact dual of forward', cls:'ok' },
+          { lbl:'LayerNorm Act / GPU', val:'8.4 MB', sub:'8× smaller (1/P on axis s)', cls:'ok' },
+          { lbl:'MLP Comm / Layer (P=8)', val:'234.9 MB', sub:'+0 B vs pure TP!', cls:'ok' }
+        ]
+      },
+      dp: {
+        badge: '0 Fwd · 1 Grad AR',
+        badgeCls: 'pill ok',
+        fabric: 'dp',
+        stats: [
+          { lbl:'Forward Comm', val:'0 B', sub:'batch rank p stays free', cls:'ok' },
+          { lbl:'Input Grad \\(\\bar{X}\\) Comm', val:'0 B', sub:'batch rank p stays free', cls:'ok' },
+          { lbl:'Weight Grad \\(\\bar{W}\\) Comm', val:'1 All-Reduce', sub:'summed p on W̄ (once/step)', cls:'warn' },
+          { lbl:'Model State / GPU', val:'1,129 GB', sub:'replicated (FSDP → 1/P)', cls:'bad' }
+        ]
+      }
+    };
+
+    function drawFabric(mode){
+      const xs = [26, 124, 222, 320];
+      const w = 74, h = 44;
+      let out = `<defs>
+        <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#cf222e"/></marker>
+        <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#0969da"/></marker>
+        <marker id="arrO" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#bc4c00"/></marker>
+        <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#1a7f37"/></marker>
+      </defs>`;
+
+      // Top row: 4 GPUs (before collective)
+      const topLbl = mode === 'ar'    ? ['Z₀ (partial)', 'Z₁ (partial)', 'Z₂ (partial)', 'Z₃ (partial)']
+                   : mode === 'naive' ? ['H₀ (partial)', 'H₁ (partial)', 'H₂ (partial)', 'H₃ (partial)']
+                   : mode === 'sp'    ? ['Z₀ (partial)', 'Z₁ (partial)', 'Z₂ (partial)', 'Z₃ (partial)']
+                   :                    ['dW₀ (batch 0)', 'dW₁ (batch 1)', 'dW₂ (batch 2)', 'dW₃ (batch 3)'];
+      const botLbl = mode === 'ar'    ? ['Z (full copy)', 'Z (full copy)', 'Z (full copy)', 'Z (full copy)']
+                   : mode === 'naive' ? ['H (3.5× big!)', 'H (3.5× big!)', 'H (3.5× big!)', 'H (3.5× big!)']
+                   : mode === 'sp'    ? ['Z[s₀] (1/4)', 'Z[s₁] (1/4)', 'Z[s₂] (1/4)', 'Z[s₃] (1/4)']
+                   :                    ['dW (avg grad)', 'dW (avg grad)', 'dW (avg grad)', 'dW (avg grad)'];
+      const topStroke = mode === 'sp' ? '#bc4c00' : '#cf222e';
+      const topFill   = mode === 'sp' ? '#fff1e5' : '#ffebe9';
+      const botStroke = mode === 'sp' ? '#8250df' : (mode === 'naive' ? '#cf222e' : '#1a7f37');
+      const botFill   = mode === 'sp' ? '#fbefff' : (mode === 'naive' ? '#ffebe9' : '#dafbe1');
+
+      xs.forEach((x, i) => {
+        out += `<rect x="${x}" y="16" width="${w}" height="${h}" rx="6" fill="${topFill}" stroke="${topStroke}" stroke-width="1.5"/>
+          <text x="${x+w/2}" y="34" text-anchor="middle" class="svg-mono" font-weight="600">GPU ${i}</text>
+          <text x="${x+w/2}" y="50" text-anchor="middle" class="svg-lbl">${topLbl[i]}</text>`;
+      });
+
+      // Middle collective bus
+      const busColor = mode === 'sp' ? '#bc4c00' : '#cf222e';
+      const busBg    = mode === 'sp' ? '#fff8c5' : '#ffebe9';
+      const busText  = mode === 'ar'    ? 'All-Reduce (sum p across all GPUs) · 2(P-1)/P · M'
+                     : mode === 'naive' ? 'All-Reduce #1 on H (3.5×M) + #2 inside RMSNorm!'
+                     : mode === 'sp'    ? 'Reduce-Scatter on s (half cost) → free LN → All-Gather'
+                     :                    'All-Reduce on dW once per step (Fwd & dX = 0 comm!)';
+      const mkr = mode === 'sp' ? 'arrO' : 'arrR';
+      xs.forEach(x => {
+        out += `<line x1="${x+w/2}" y1="60" x2="${x+w/2}" y2="90" stroke="${busColor}" stroke-width="1.6" marker-end="url(#${mkr})"/>`;
+        out += `<line x1="${x+w/2}" y1="124" x2="${x+w/2}" y2="152" stroke="${botStroke}" stroke-width="1.6" marker-end="url(#${mode==='sp'?'arrB':(mode==='naive'?'arrR':'arrG')})"/>`;
+      });
+      out += `<rect x="26" y="92" width="368" height="30" rx="6" fill="${busBg}" stroke="${busColor}" stroke-width="1.4"/>
+        <text x="210" y="111" text-anchor="middle" class="svg-mono" fill="${busColor}" font-weight="600">${busText}</text>`;
+
+      // Bottom row: 4 GPUs (after collective)
+      xs.forEach((x, i) => {
+        out += `<rect x="${x}" y="156" width="${w}" height="${h}" rx="6" fill="${botFill}" stroke="${botStroke}" stroke-width="1.5"/>
+          <text x="${x+w/2}" y="174" text-anchor="middle" class="svg-mono" font-weight="600">GPU ${i}</text>
+          <text x="${x+w/2}" y="190" text-anchor="middle" class="svg-lbl">${botLbl[i]}</text>`;
+      });
+      svg.innerHTML = out;
+    }
+
+    function render(key){
+      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
+      fill(chain, 'shard-chain-' + key);
+      fill(info, 'shard-info-' + key);
+      typeset(chain); typeset(info);
+
+      const d = DATA[key];
+      badge.textContent = d.badge;
+      badge.className = d.badgeCls;
+      drawFabric(d.fabric);
+
+      stats.innerHTML = d.stats.map(s =>
+        `<div class="stat ${s.cls}"><span>${s.lbl}</span><b>${s.val}</b><em>${s.sub}</em></div>`
+      ).join('');
+      typeset(stats);
+    }
+
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      render(b.dataset.tab);
+    });
+    render('tp');
+  })();
+
+  /* ==================== INTERACTIVE 2: 5D PARALLELISM CALCULATOR ==================== */
+  (function(){
+    const MODELS = {
+      llama70: {
+        name: 'Llama-3 70B', dense: true,
+        L: 80, D: 8192, H: 28672, Nh: 64, Nkv: 8,
+        paramsShared: 70.55e9, paramsRouted: 0,
+        E: 1, K: 0, moeLayers: 0
+      },
+      ds671: {
+        name: 'DeepSeek-V3 671B', dense: false,
+        L: 61, D: 7168, H: 2048, Nh: 128, Nkv: 128,
+        paramsShared: 16.8e9, paramsRouted: 654.2e9,
+        E: 256, K: 8, moeLayers: 58
+      }
+    };
+
+    let state = { model:'llama70', tp:8, sp:1, cp:1, dp:8, fsdp:1, ep:1, pp:1, seq:4096 };
+    const modelTabs = document.getElementById('modelTabs');
+    const presetCtl = document.getElementById('presetCtl');
+    const cfgGrid = document.getElementById('cfgGrid');
+
+    function syncButtons(){
+      modelTabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.model === state.model));
+      const m = MODELS[state.model];
+      if (m.dense) state.ep = 1;
+      if (state.tp === 1) state.sp = 0;
+      if (!m.dense && state.ep > state.dp) state.dp = state.ep; // EP borrows from DP ranks
+
+      cfgGrid.querySelectorAll('.cfg-btns').forEach(grp => {
+        const k = grp.dataset.key;
+        grp.querySelectorAll('button').forEach(b => {
+          const v = +b.dataset.v;
+          b.classList.toggle('active', state[k] === v);
+          if (k === 'ep') b.disabled = m.dense && v > 1;
+          if (k === 'sp') b.disabled = state.tp === 1 && v === 1;
+        });
+      });
+    }
+
+    function update(){
+      syncButtons();
+      const m = MODELS[state.model];
+      const { tp, sp, cp, dp, fsdp, ep, pp, seq } = state;
+
+      // Total GPUs: EP shards expert axis across DP ranks (so DP >= EP for MoE)
+      const totalGpus = dp * tp * cp * pp;
+      const dpForExperts = Math.max(1, dp / ep);
+
+      // Weight + Master (6 B/param) and Grads + AdamW m,v (10 B/param)
+      // Dense/shared params shard by TP * PP * (fsdp ? DP : 1)
+      // Routed MoE params shard by EP * PP * (fsdp ? DP/EP : 1) = PP * (fsdp ? DP : EP)
+      const sharedDiv = tp * pp * (fsdp ? dp : 1);
+      const routedDiv = pp * (fsdp ? dp : ep);
+      const effParamsPerGpu = m.paramsShared / sharedDiv + m.paramsRouted / routedDiv;
+
+      const bytesW = effParamsPerGpu * 6;  // 2B BF16 W + 4B FP32 master
+      const bytesO = effParamsPerGpu * 10; // 2B BF16 G + 8B FP32 AdamW m,v
+
+      // Activation memory with FlashAttention + standard layer checkpointing (B=1):
+      // Stored checkpointed layer boundaries + working layer activations:
+      // ~ (L/pp) * B * (seq / cp) * D * (sp ? 10/tp : 10) * 2 B  (non-recomputed LN/res/input checkpoints)
+      // plus 1 active recomputed layer working buffer (~ 24 * (seq/cp) * D / tp)
+      const layersLocal = m.L / pp;
+      const seqLocal = seq / cp;
+      const spDiv = (sp && tp > 1) ? tp : 1;
+      const actCheckpointed = layersLocal * seqLocal * m.D * (6 / spDiv) * 2; // input + residual checkpoints per layer (BF16)
+      const actWorkingLayer = seqLocal * (m.D * 10 / spDiv + (m.dense ? m.H * 6 / tp : m.H * m.K * 4 / tp)) * 2;
+      const bytesA = actCheckpointed + actWorkingLayer;
+
+      // FSDP transient unsharded 1-layer buffer
+      const transientBuf = fsdp ? ((m.paramsShared / m.L + (m.dense ? 0 : m.paramsRouted / m.moeLayers / ep)) * 2) : 0;
+      const bytesTot = bytesW + bytesO + bytesA + transientBuf;
+      const gbTot = bytesTot / 1e9;
+
+      // Communication volumes per step per GPU (BF16 = 2 B)
+      const actPayload = seqLocal * m.D * 2;
+      const tpBytes = tp > 1 ? layersLocal * 4 * (2 * (tp - 1) / tp) * actPayload : 0; // 2 fwd + 2 bwd AR (or RS+AG)
+      const epBytes = (!m.dense && ep > 1) ? (m.moeLayers / pp) * 4 * ((ep - 1) / ep) * m.K * seqLocal * m.D * 2 : 0; // 2 A2A fwd + 2 A2A bwd
+      const dpMult = fsdp ? 3 : 2;
+      // Shared params sync across all DP ranks; routed MoE experts sync only across dpForExperts = DP / EP
+      const dpShared = dp > 1 ? dpMult * ((dp - 1) / dp) * (m.paramsShared / (tp * pp)) * 2 : 0;
+      const dpRouted = (!m.dense && dpForExperts > 1) ? dpMult * ((dpForExperts - 1) / dpForExperts) * (m.paramsRouted / (ep * pp)) * 2 : 0;
+      const dpBytesClean = dpShared + dpRouted;
+
+      // Top stats
+      document.getElementById('valGpus').textContent = totalGpus.toLocaleString() + ' GPUs';
+      document.getElementById('subGpus').textContent = m.dense
+        ? `DP ${dp} × TP ${tp} × CP ${cp} × PP ${pp}`
+        : `DP ${dp} (EP ${ep} × DPₑ ${dpForExperts}) × TP ${tp} × CP ${cp} × PP ${pp}`;
+
+      const statTotalMem = document.getElementById('statTotalMem');
+      document.getElementById('valTotalMem').textContent = fmtBytes(bytesTot);
+      const fits = gbTot <= 80;
+      statTotalMem.className = fits ? 'stat ok' : 'stat bad';
+      document.getElementById('subTotalMem').textContent = fits
+        ? `Fits 80 GB H100 (${(80 - gbTot).toFixed(1)} GB headroom) ✓`
+        : `OOM! ${(gbTot / 80).toFixed(1)}× over 80 GB H100 ✗`;
+
+      // Hottest collective
+      let hotName = 'None (1 GPU)', hotSub = 'single-GPU local run', hotCls = 'stat ok';
+      if (tp > 8) {
+        hotName = fmtBytes(tpBytes) + ' TP AR';
+        hotSub = 'TP > 8 crosses InfiniBand — severe stall!';
+        hotCls = 'stat bad';
+      } else if (tpBytes >= epBytes && tpBytes > 0) {
+        const ms = (tpBytes / 450e9) * 1e3;
+        hotName = fmtBytes(tpBytes) + (sp ? ' TP RS+AG' : ' TP AR');
+        hotSub = `NVLink 450 GB/s (~${ms.toFixed(0)} ms/step)`;
+        hotCls = ms > 250 ? 'stat warn' : 'stat ok';
+      } else if (epBytes > 0) {
+        const ms = (epBytes / 100e9) * 1e3;
+        hotName = fmtBytes(epBytes) + ' EP A2A';
+        hotSub = `MoE dispatch+combine (~${ms.toFixed(0)} ms @ 100 GB/s)`;
+        hotCls = 'stat warn';
+      } else if (dpBytesClean > 0) {
+        const ms = (dpBytesClean / 50e9) * 1e3;
+        hotName = fmtBytes(dpBytesClean) + (fsdp ? ' FSDP' : ' DDP');
+        hotSub = `IB 50 GB/s (~${ms.toFixed(0)} ms, amortized over batch)`;
+        hotCls = 'stat ok';
+      }
+      document.getElementById('statComm').className = hotCls;
+      document.getElementById('valComm').textContent = hotName;
+      document.getElementById('subComm').textContent = hotSub;
+
+      // HBM card bars (scale 0..100 GB -> 80 GB dashed line at 80%)
+      const hbmPct = b => Math.min(100, Math.max(1.5, (b / 100e9) * 100));
+      document.getElementById('memW').textContent = fmtBytes(bytesW);
+      document.getElementById('memO').textContent = fmtBytes(bytesO);
+      document.getElementById('memA').textContent = fmtBytes(bytesA);
+      document.getElementById('memTot').textContent = fmtBytes(bytesTot);
+      document.getElementById('barW').style.width = hbmPct(bytesW) + '%';
+      document.getElementById('barO').style.width = hbmPct(bytesO) + '%';
+      document.getElementById('barA').style.width = hbmPct(bytesA) + '%';
+      const barTot = document.getElementById('barTot');
+      barTot.style.width = hbmPct(bytesTot) + '%';
+      barTot.className = fits ? 'ok' : 'hot';
+
+      document.getElementById('formW').textContent = m.dense
+        ? `70.6B / (TP ${tp} × PP ${pp}${fsdp ? ' × FSDP '+dp : ''}) × 6 B`
+        : `shared ${(m.paramsShared/1e9).toFixed(1)}B / ${sharedDiv} + routed ${(m.paramsRouted/1e9).toFixed(0)}B / ${routedDiv} (${m.E/ep} experts/GPU)`;
+      document.getElementById('formO').textContent = `10 B/param (BF16 grad + FP32 Adam m,v) · ${fsdp ? 'sharded by FSDP' : 'replicated across DP'}`;
+      document.getElementById('formA').textContent = `${layersLocal.toFixed(0)} local layers × S_local ${(seqLocal/1024).toFixed(0)}K × D ${m.D} · SP=${sp ? 'on (÷'+tp+')' : 'off'}`;
+      document.getElementById('formTot').textContent = fits
+        ? `Includes ${fmtBytes(transientBuf)} FSDP prefetch buffer · safe for 80 GB H100`
+        : `Exceeds 80 GB H100! Turn on FSDP, increase TP/PP/EP, or enable SP/CP.`;
+
+      const cardHbm = document.getElementById('cardHbm');
+      const pillFit = document.getElementById('pillFit');
+      cardHbm.className = fits ? 'simcard ok' : 'simcard bad';
+      pillFit.className = fits ? 'pill ok' : 'pill bad';
+      pillFit.textContent = fits ? 'Fits 80 GB H100 ✓' : 'OOM (> 80 GB) ✗';
+
+      // Network card bars (scale against 120 GB reference)
+      const netPct = b => b === 0 ? 0 : Math.min(100, Math.max(3, (b / 120e9) * 100));
+      document.getElementById('netTp').textContent = fmtBytes(tpBytes);
+      document.getElementById('netEp').textContent = fmtBytes(epBytes);
+      document.getElementById('netDp').textContent = fmtBytes(dpBytesClean);
+      document.getElementById('barNetTp').style.width = netPct(tpBytes) + '%';
+      document.getElementById('barNetEp').style.width = netPct(epBytes) + '%';
+      document.getElementById('barNetDp').style.width = netPct(dpBytesClean) + '%';
+
+      document.getElementById('formNetTp').textContent = tp > 1
+        ? `${layersLocal.toFixed(0)} layers × 4 × 2(${tp-1}/${tp}) × ${fmtBytes(actPayload)} (${sp ? 'RS+AG' : 'AR'})`
+        : 'TP = 1 → 0 tensor-parallel traffic';
+      document.getElementById('formNetEp').textContent = (!m.dense && ep > 1)
+        ? `${(m.moeLayers/pp).toFixed(0)} MoE layers × 4 A2A × top-${m.K} × S_local ${(seqLocal/1024).toFixed(0)}K (FP8 halves this!)`
+        : (m.dense ? 'Dense model (E = 1) → no EP' : 'EP = 1 → all 256 experts local');
+      document.getElementById('formNetDp').textContent = dp > 1
+        ? (m.dense
+            ? `${dpMult}Ψ traffic (${fsdp ? '2 AG + 1 RS' : '1 AR'}) over ${dp} DP ranks`
+            : `shared ${dpMult}Ψ over DP ${dp}${dpForExperts > 1 ? ' + routed over DPₑ ' + dpForExperts : ' (routed experts unique: 0 DP sync!)'}`)
+        : 'DP = 1 → no data-parallel sync';
+
+      const cardNet = document.getElementById('cardNet');
+      const pillNet = document.getElementById('pillNet');
+      const advice = document.getElementById('netAdvice');
+      if (tp > 8) {
+        cardNet.className = 'simcard bad';
+        pillNet.className = 'pill bad';
+        pillNet.textContent = 'Cross-node TP bottleneck ✗';
+        advice.textContent = 'TP = 16 leaves the 8-GPU NVLink domain onto 50 GB/s InfiniBand (~9× slower). Keep TP ≤ 8 and scale out with PP, FSDP, CP, or EP instead.';
+      } else if (tp > 1 && !sp && seq >= 16384) {
+        cardNet.className = 'simcard warn';
+        pillNet.className = 'pill warn';
+        pillNet.textContent = 'Enable SP (free!)';
+        advice.textContent = `At S=${seq/1024}K with TP=${tp}, turning on SP cuts LayerNorm/residual activation memory by ${tp}× for +0 B extra communication!`;
+      } else if (!m.dense && ep === 1) {
+        cardNet.className = 'simcard warn';
+        pillNet.className = 'pill warn';
+        pillNet.textContent = 'MoE needs EP';
+        advice.textContent = '97.5% of DeepSeek-V3 parameters (654B / 671B) sit on expert axis e. Increase EP (e.g. EP=64) to shard experts cleanly without heavy TP.';
+      } else {
+        cardNet.className = 'simcard ok';
+        pillNet.className = 'pill ok';
+        pillNet.textContent = 'Fabric-aligned ✓';
+        advice.textContent = tp > 1
+          ? `TP=${tp} stays inside 8-GPU NVLink; ${dp > 1 ? (fsdp ? 'FSDP' : 'DDP') + ' spans nodes over IB.' : 'single-node setup.'}`
+          : (ep > 1 ? `DeepSeek-style TP=1 + EP=${ep} eliminates TP All-Reduce completely and overlaps All-to-All with compute.` : 'Clean single-domain communication.');
+      }
+    }
+
+    modelTabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      state.model = b.dataset.model;
+      if (state.model === 'ds671') {
+        state = { model:'ds671', tp:1, sp:0, cp:1, dp:64, fsdp:1, ep:64, pp:8, seq:4096 };
+      } else {
+        state = { model:'llama70', tp:8, sp:1, cp:1, dp:8, fsdp:1, ep:1, pp:1, seq:4096 };
+      }
+      presetCtl.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      update();
+    });
+
+    presetCtl.addEventListener('click', e => {
+      const b = e.target.closest('button[data-preset]'); if (!b) return;
+      presetCtl.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+      const p = b.dataset.preset;
+      if (p === 'oom')  state = { model:'llama70', tp:1, sp:0, cp:1, dp:8,  fsdp:0, ep:1,  pp:1, seq:4096 };
+      if (p === 'tp8')  state = { model:'llama70', tp:8, sp:1, cp:1, dp:8,  fsdp:1, ep:1,  pp:1, seq:4096 };
+      if (p === 'long') state = { model:'llama70', tp:8, sp:1, cp:8, dp:8,  fsdp:1, ep:1,  pp:1, seq:131072 };
+      if (p === 'dsv3') state = { model:'ds671',   tp:1, sp:0, cp:1, dp:64, fsdp:1, ep:64, pp:8, seq:4096 };
+      update();
+    });
+
+    cfgGrid.addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return;
+      const k = b.parentElement.dataset.key;
+      state[k] = +b.dataset.v;
+      if (k === 'dp' && !MODELS[state.model].dense && state.ep > state.dp) state.ep = state.dp;
+      presetCtl.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      update();
+    });
+
+    update();
+  })();
+
+  /* ==================== RECORDING CURSOR HIGHLIGHT / LASER (HOTKEY: H) ==================== */
+  (function(){
+    const MODES = ['off', 'halo', 'laser'];
+    const LABELS = { off: 'Cursor: Off (H)', halo: 'Cursor: Halo (H)', laser: 'Cursor: Laser (H)' };
+    let idx = 0;
+    const btn = document.getElementById('recBtn');
+    const dot = document.createElement('div');
+    dot.id = 'recCursor';
+    document.body.appendChild(dot);
+
+    function applyMode(){
+      const m = MODES[idx];
+      btn.textContent = LABELS[m];
+      btn.classList.toggle('rec-on', m === 'halo');
+      btn.classList.toggle('rec-laser', m === 'laser');
+      dot.className = m === 'off' ? '' : m;
+    }
+    function cycle(){ idx = (idx + 1) % MODES.length; applyMode(); }
+
+    btn.addEventListener('click', cycle);
+    document.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'h' || e.key === 'H') cycle();
+    });
+    document.addEventListener('pointermove', e => {
+      if (idx === 0) return;
+      dot.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
+      dot.style.opacity = '1';
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { dot.style.opacity = '0'; });
+    document.addEventListener('pointerdown', e => {
+      if (idx === 0) return;
+      const rip = document.createElement('div');
+      rip.className = 'rec-ripple' + (MODES[idx] === 'laser' ? ' laser' : '');
+      rip.style.setProperty('--rx', e.clientX + 'px');
+      rip.style.setProperty('--ry', e.clientY + 'px');
+      document.body.appendChild(rip);
+      rip.addEventListener('animationend', () => rip.remove());
+    }, { passive: true });
+  })();
+</script>
+</body>
+</html>
